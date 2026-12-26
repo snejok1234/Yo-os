@@ -91,7 +91,7 @@ class LauncherActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Search, Categories, Settings }
+private enum class Screen { Home, Search, Categories, CategoryContents, Settings }
 
 private data class SearchEngine(val name: String, val template: String)
 
@@ -118,13 +118,22 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
     var categories by remember { mutableStateOf(manager.load(apps)) }
     var editMode by remember { mutableStateOf(false) }
     var selectedPage by remember { mutableIntStateOf(0) }
+    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
     fun persist(next: List<Category>) {
         categories = next
         manager.save(next)
     }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = screen != Screen.Home) {
+        if (screen == Screen.CategoryContents) {
+            val category = categories.firstOrNull { it.id == selectedCategoryId }
+            if (category?.parentId != null) selectedCategoryId = category.parentId
+            else screen = Screen.Home
+        } else {
+            screen = Screen.Home
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -151,7 +160,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 val maxPage = (categories.maxOfOrNull { it.page } ?: 0) + 1
                                 selectedPage = maxPage
                             },
-                            onCategoriesScreen = { screen = Screen.Categories }
+                            onCategoriesScreen = { screen = Screen.Categories },
+                            onOpenCategory = {
+                                selectedCategoryId = it
+                                screen = Screen.CategoryContents
+                            }
                         )
                         Screen.Search -> SearchScreen(activity, apps)
                         Screen.Categories -> CategorySettings(
@@ -160,6 +173,25 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             onCategories = { persist(it) },
                             onOpenSearch = { screen = Screen.Search }
                         )
+                        Screen.CategoryContents -> {
+                            val category = categories.firstOrNull { it.id == selectedCategoryId }
+                            if (category != null) {
+                                CategoryContents(
+                                    category = category,
+                                    categories = categories,
+                                    apps = apps,
+                                    activity = activity,
+                                    onOpenCategory = { selectedCategoryId = it },
+                                    onBack = {
+                                        val parentId = category.parentId
+                                        if (parentId != null) selectedCategoryId = parentId
+                                        else screen = Screen.Home
+                                    }
+                                )
+                            } else {
+                                screen = Screen.Home
+                            }
+                        }
                         Screen.Settings -> SettingsScreen(
                             activity,
                             accent = Color(accentArgb),
@@ -226,7 +258,8 @@ private fun HomeCategories(
     onEdit: (Boolean) -> Unit,
     onCategories: (List<Category>) -> Unit,
     onAddPage: () -> Unit,
-    onCategoriesScreen: () -> Unit
+    onCategoriesScreen: () -> Unit,
+    onOpenCategory: (String) -> Unit
 ) {
     val rootVisible = categories.filter {
         !it.hidden && it.parentId == null && it.page == selectedPage
@@ -245,7 +278,7 @@ private fun HomeCategories(
     val date = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now.longValue))
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("YO!", color = accent, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 3.sp)
                 Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 42.sp)
@@ -259,15 +292,15 @@ private fun HomeCategories(
             }
         }
 
-        if (editMode) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onPage(selectedPage - 1) }, enabled = selectedPage > 0) {
-                    Icon(Icons.Default.ArrowBack, "Предыдущая страница")
-                }
-                Text("СТРАНИЦА ${selectedPage + 1}", color = YoWhite, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onPage(selectedPage + 1) }, enabled = selectedPage < maxPage) {
-                    Icon(Icons.Default.ArrowForward, "Следующая страница")
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onPage(selectedPage - 1) }, enabled = selectedPage > 0) {
+                Icon(Icons.Default.ArrowBack, "Предыдущая страница")
+            }
+            Text("СТРАНИЦА ${selectedPage + 1}", color = YoWhite, modifier = Modifier.weight(1f))
+            IconButton(onClick = { onPage(selectedPage + 1) }, enabled = selectedPage < maxPage) {
+                Icon(Icons.Default.ArrowForward, "Следующая страница")
+            }
+            if (editMode) {
                 IconButton(onClick = onAddPage) { Icon(Icons.Default.Add, "Добавить страницу", tint = YoOrange) }
                 TextButton(onClick = onCategoriesScreen) { Text("КАТЕГОРИИ", color = accent) }
             }
@@ -290,6 +323,7 @@ private fun HomeCategories(
                 CategoryCard(
                     category, categoryApps, children,
                     editMode, accent, activity,
+                    onOpenCategory = onOpenCategory,
                     onMove = { offset ->
                         val visible = rootVisible
                         val index = visible.indexOfFirst { it.id == category.id }
@@ -331,6 +365,7 @@ private fun CategoryCard(
     editMode: Boolean,
     accent: Color,
     activity: LauncherActivity,
+    onOpenCategory: (String) -> Unit,
     onMove: (Int) -> Unit,
     onResize: (Int) -> Unit,
     onPageMove: (Int) -> Unit
@@ -355,7 +390,10 @@ private fun CategoryCard(
             }
             .padding(10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = !editMode) { onOpenCategory(category.id) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(
                 categoryIcon(category.iconKey),
                 category.name,
@@ -390,6 +428,7 @@ private fun CategoryCard(
                 children.take(3).forEach { child ->
                     Text(child.name, color = categoryColor, fontSize = 8.sp,
                         modifier = Modifier.background(categoryColor.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
+                            .clickable(enabled = !editMode) { onOpenCategory(child.id) }
                             .padding(horizontal = 5.dp, vertical = 3.dp), maxLines = 1)
                 }
             }
@@ -552,7 +591,12 @@ private fun CategorySettings(
                         onRename = { dialogCategoryId = category.id },
                         onSubcategory = { parentId -> createParentId = parentId; showCreate = true },
                         onDelete = {
-                            val next = categories.filter { it.id != category.id && it.parentId != category.id }
+                            val removedIds = mutableSetOf(category.id)
+                            do {
+                                val previousSize = removedIds.size
+                                categories.filter { it.parentId in removedIds }.forEach { removedIds += it.id }
+                            } while (removedIds.size != previousSize)
+                            val next = categories.filterNot { it.id in removedIds }
                             onCategories(next)
                         },
                         onCategory = { updated ->
@@ -702,7 +746,7 @@ private fun CategoryEditor(
 
                     Spacer(Modifier.height(8.dp))
                     Text("ПРИЛОЖЕНИЯ В КАТЕГОРИИ", color = YoMuted, fontSize = 9.sp)
-                    apps.take(100).forEach { app ->
+                    apps.forEach { app ->
                         val selected = app.packageName in category.appPackages
                         Row(
                             Modifier.fillMaxWidth().clickable {
@@ -729,6 +773,68 @@ private fun CategoryEditor(
                     }
                 }
         }
+}
+
+@Composable
+private fun CategoryContents(
+    category: Category,
+    categories: List<Category>,
+    apps: List<Launchable>,
+    activity: LauncherActivity,
+    onOpenCategory: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val children = categories.filter { it.parentId == category.id && !it.hidden }.sortedBy { it.order }
+    val categoryApps = apps.filter { it.packageName in category.appPackages }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoOrange) }
+                Icon(categoryIcon(category.iconKey), category.name, tint = Color(category.color))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(category.name, color = YoWhite, fontWeight = FontWeight.Bold)
+                    Text("${categoryApps.size} приложений", color = YoMuted, fontSize = 9.sp)
+                }
+            }
+        }
+        if (children.isNotEmpty()) {
+            item { Text("ПОДКАТЕГОРИИ", color = YoMuted, fontSize = 9.sp) }
+            items(children, key = { "child-${it.id}" }) { child ->
+                Row(
+                    Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(10.dp))
+                        .clickable { onOpenCategory(child.id) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(categoryIcon(child.iconKey), child.name, tint = Color(child.color))
+                    Text(child.name, color = YoWhite, modifier = Modifier.weight(1f).padding(start = 9.dp))
+                    Icon(Icons.Default.ChevronRight, "Открыть", tint = YoMuted)
+                }
+            }
+        }
+        if (categoryApps.isNotEmpty()) {
+            item { Text("ПРИЛОЖЕНИЯ", color = YoMuted, fontSize = 9.sp) }
+            items(categoryApps, key = { "app-${it.packageName}" }) { app ->
+                Row(
+                    Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(10.dp))
+                        .clickable { activity.launchApp(app.packageName) }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AndroidAppIcon(app, 32.dp)
+                    Text(app.label, color = YoWhite, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Icon(Icons.Default.OpenInNew, "Запустить", tint = Color(category.color))
+                }
+            }
+        }
+        if (children.isEmpty() && categoryApps.isEmpty()) {
+            item { Text("Категория пуста. Добавьте приложения в режиме управления категориями.", color = YoMuted) }
+        }
+    }
 }
 
 @Composable
