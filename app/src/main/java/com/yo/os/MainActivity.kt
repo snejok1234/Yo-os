@@ -12,12 +12,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.painter.DrawablePainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -428,16 +427,29 @@ private fun AppTile(app: Launchable, accent: Color, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(vertical = 11.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(
-            painter = DrawablePainter(app.icon),
-            contentDescription = app.label,
-            modifier = Modifier.size(31.dp)
-        )
+        AppIcon(app, Modifier.size(31.dp))
         Spacer(Modifier.height(7.dp))
         Text(app.label, color = White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(3.dp))
         Box(Modifier.width(15.dp).height(2.dp).background(accent.copy(alpha = .55f), CircleShape))
     }
+}
+
+@Composable
+private fun AppIcon(app: Launchable, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { context ->
+            android.widget.ImageView(context).apply {
+                contentDescription = app.label
+                setImageDrawable(app.icon)
+            }
+        },
+        update = { imageView ->
+            imageView.contentDescription = app.label
+            imageView.setImageDrawable(app.icon)
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -586,7 +598,7 @@ private fun SettingsPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val favoriteIndex = favorites.indexOf(app.packageName)
-                Image(DrawablePainter(app.icon), app.label, Modifier.size(27.dp))
+                AppIcon(app, Modifier.size(27.dp))
                 Text(app.label, color = White, modifier = Modifier.weight(1f).padding(start = 10.dp), maxLines = 1)
                 if (favoriteIndex >= 0) {
                     IconButton(
