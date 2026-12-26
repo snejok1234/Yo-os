@@ -4,13 +4,15 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'YO-OS-GitHub-Build-Kit.zip'
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'README_RU.md'
       - '.github/workflows/build-apk.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,7 +26,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
 
       - name: Set up Gradle
@@ -32,17 +34,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract build kit
-        run: |
-          unzip YO-OS-GitHub-Build-Kit.zip -d kit
-          unzip kit/yo-os-build-kit/YO-OS-Android-Project.zip -d project
-
-      - name: Build APK
-        working-directory: project
+      - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: YO-OS-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
