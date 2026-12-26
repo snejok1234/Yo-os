@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -229,7 +230,7 @@ private fun HomeCategories(
 ) {
     val rootVisible = categories.filter {
         !it.hidden && it.parentId == null && it.page == selectedPage
-    }.sortedBy { it.order }
+    }.sortedWith(compareByDescending<Category> { it.pinned }.thenBy { it.order })
     val maxPage = (categories.maxOfOrNull { it.page } ?: 0)
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -278,7 +279,11 @@ private fun HomeCategories(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(rootVisible, key = { it.id }) { category ->
+            items(
+                rootVisible,
+                key = { it.id },
+                span = { GridItemSpan(it.size.coerceIn(1, columns)) }
+            ) { category ->
                 val categoryApps = apps.filter { it.packageName in category.appPackages }
                 val children = categories.filter { it.parentId == category.id && !it.hidden }
                     .sortedBy { it.order }
@@ -474,9 +479,31 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filtered, key = { it.packageName }) { app ->
+                Column(
+                    Modifier.background(YoPanel, RoundedCornerShape(10.dp)).clickable {
+                        activity.launchApp(app.packageName)
+                    }.padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AndroidAppIcon(app, 32.dp)
+                    Spacer(Modifier.height(5.dp))
+                    Text(app.label, color = YoWhite, fontSize = 8.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
 
-        @Composable
-        private fun CategorySettings(
+@Composable
+private fun CategorySettings(
             apps: List<Launchable>,
             categories: List<Category>,
             manager: CategoryManager,
@@ -572,11 +599,11 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                         }
                     )
                 }
-            }
-        }
+    }
+}
 
-        @Composable
-        private fun CategoryEditor(
+@Composable
+private fun CategoryEditor(
             category: Category,
             categories: List<Category>,
             apps: List<Launchable>,
@@ -701,11 +728,11 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                         Text("УДАЛИТЬ КАТЕГОРИЮ", color = YoOrange)
                     }
                 }
-            }
         }
+}
 
-        @Composable
-        private fun CategoryNameDialog(
+@Composable
+private fun CategoryNameDialog(
             title: String,
             initialName: String,
             onDismiss: () -> Unit,
@@ -729,10 +756,10 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                 },
                 dismissButton = { TextButton(onClick = onDismiss) { Text("ОТМЕНА") } }
             )
-        }
+}
 
-        @Composable
-        private fun SettingsScreen(
+@Composable
+private fun SettingsScreen(
             activity: LauncherActivity,
             accent: Color,
             columns: Int,
@@ -827,10 +854,10 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                     )
                 }
             }
-        }
+}
 
-        @Composable
-        private fun BottomDock(
+@Composable
+private fun BottomDock(
             screen: Screen,
             accent: Color,
             onHome: () -> Unit,
@@ -850,46 +877,24 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
                 DockItem(Icons.Default.Folder, "Категории", screen == Screen.Categories, accent, onCategories)
                 DockItem(Icons.Default.Settings, "Настройки", screen == Screen.Settings, accent, onSettings)
             }
-        }
+}
 
-        @Composable
-        private fun DockItem(icon: ImageVector, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+@Composable
+private fun DockItem(icon: ImageVector, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
             IconButton(onClick = onClick) {
                 Icon(icon, label, tint = if (selected) accent else YoMuted)
             }
-        }
-
-        private fun categoryIcon(key: String): ImageVector =
-            when (key) {
-                "bank" -> Icons.Default.AccountBalance
-                "chat" -> Icons.Default.Chat
-                "music" -> Icons.Default.MusicNote
-                "cart" -> Icons.Default.ShoppingCart
-                "search" -> Icons.Default.Search
-                "work" -> Icons.Default.Work
-                "games" -> Icons.Default.SportsEsports
-                "tools" -> Icons.Default.Build
-                else -> Icons.Default.Folder
-            }
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(filtered, key = { it.packageName }) { app ->
-                Column(
-                    Modifier.background(YoPanel, RoundedCornerShape(10.dp)).clickable {
-                        activity.launchApp(app.packageName)
-                    }.padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    AndroidAppIcon(app, 32.dp)
-                    Spacer(Modifier.height(5.dp))
-                    Text(app.label, color = YoWhite, fontSize = 8.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
 }
+
+private fun categoryIcon(key: String): ImageVector =
+    when (key) {
+        "bank" -> Icons.Default.AccountBalance
+        "chat" -> Icons.Default.Chat
+        "music" -> Icons.Default.MusicNote
+        "cart" -> Icons.Default.ShoppingCart
+        "search" -> Icons.Default.Search
+        "work" -> Icons.Default.Work
+        "games" -> Icons.Default.SportsEsports
+        "tools" -> Icons.Default.Build
+        else -> Icons.Default.Folder
+    }
