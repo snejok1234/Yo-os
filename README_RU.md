@@ -32,7 +32,7 @@ Android Launcher на Kotlin и Jetpack Compose с тёмным HUD-интерф
 gradle --no-daemon assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. Минимальная версия Android — 8.0 (API 26). В GitHub Actions workflow `Build YO! OS APK` собирает debug APK при изменениях приложения или вручную и публикует артефакт `YO-OS-APK`.
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. Release APK после настройки Signing Secrets собирается как `app/build/outputs/apk/release/app-release.apk`. Минимальная версия Android — 8.0 (API 26). В GitHub Actions workflow `Build YO! OS APK` собирает release APK при изменениях приложения или вручную и публикует артефакт `YO-OS-APK`.
 
 Для телефона, указанного в задаче, заявленное разрешение экрана — 1080 × 2400 пикселей; фактическая плотность Android и доступная ширина в dp зависят от настроек HyperOS. Сетка использует адаптивные размеры Compose.
 
@@ -43,3 +43,31 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`. Минимальная вер�
 3. Чтобы сменить лаунчер: **Настройки Android → Приложения → Приложения по умолчанию → Главный экран** (названия пунктов зависят от версии HyperOS).
 
 Для локальной разработки откройте корень проекта в Android Studio и дождитесь Gradle Sync.
+
+## Постоянная подпись APK
+
+Для обновления без конфликтов подписи APK необходимо собирать release-версии одним и тем же keystore.
+Debug APK из GitHub Actions не предназначены для постоянного обновления: Android Gradle Plugin использует временный debug-ключ раннера.
+
+Создайте keystore вручную на защищённой рабочей машине:
+
+```bash
+keytool -genkeypair -v \
+  -keystore yo-os-release.jks \
+  -storetype JKS \
+  -keyalg RSA \
+  -keysize 4096 \
+  -validity 10000 \
+  -alias yo-os-release \
+  -dname "CN=YO! OS, O=YO OS"
+```
+
+Не добавляйте `.jks` и пароли в Git. В GitHub Actions используйте отдельные Secrets:
+
+- `YOOS_RELEASE_KEYSTORE_BASE64` — содержимое файла `yo-os-release.jks`, закодированное Base64
+- `YOOS_RELEASE_STORE_PASSWORD` — пароль keystore
+- `YOOS_RELEASE_KEY_ALIAS` — имя ключа, например `yo-os-release`
+- `YOOS_RELEASE_KEY_PASSWORD` — пароль ключа
+
+Workflow декодирует keystore во временный файл раннера и передаёт параметры в Gradle через переменные `YOOS_RELEASE_*`.
+Сохраните backup keystore и пароли вне репозитория. Потеря keystore означает невозможность подписывать обновления той же серией приложений.

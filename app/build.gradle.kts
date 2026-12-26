@@ -12,8 +12,36 @@ android {
         applicationId = "com.yo.os"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    signingConfigs {
+        val storeFilePath = System.getenv("YOOS_RELEASE_STORE_FILE")
+        val storePassword = System.getenv("YOOS_RELEASE_STORE_PASSWORD")
+        val keyAlias = System.getenv("YOOS_RELEASE_KEY_ALIAS")
+        val keyPassword = System.getenv("YOOS_RELEASE_KEY_PASSWORD")
+
+        if (
+            !storeFilePath.isNullOrBlank() &&
+            !storePassword.isNullOrBlank() &&
+            !keyAlias.isNullOrBlank() &&
+            !keyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                this.storePassword = storePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures { compose = true }
