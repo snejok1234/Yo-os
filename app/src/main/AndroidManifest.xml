@@ -12,8 +12,15 @@
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:screenOrientation="unspecified">
+        </activity>
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true"
+            android:screenOrientation="unspecified"
+            android:launchMode="singleTask"
+            android:clearTaskOnLaunch="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
