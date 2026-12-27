@@ -161,6 +161,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 selectedPage = maxPage
                             },
                             onCategoriesScreen = { screen = Screen.Categories },
+                            onSettings = { screen = Screen.Settings },
                             onOpenCategory = {
                                 selectedCategoryId = it
                                 screen = Screen.CategoryContents
@@ -213,14 +214,17 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         )
                     }
                 }
-                BottomDock(
-                    screen,
-                    Color(accentArgb),
-                    onHome = { screen = Screen.Home },
-                    onSearch = { screen = Screen.Search },
-                    onCategories = { screen = Screen.Categories },
-                    onSettings = { screen = Screen.Settings }
-                )
+                if (screen == Screen.Home) {
+                    FloatingActionButton(
+                        onClick = { screen = Screen.Search },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 22.dp),
+                        containerColor = Color(accentArgb),
+                        contentColor = YoInk,
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = "Поиск")
+                    }
+                }
             }
         }
     }
@@ -259,6 +263,7 @@ private fun HomeCategories(
     onCategories: (List<Category>) -> Unit,
     onAddPage: () -> Unit,
     onCategoriesScreen: () -> Unit,
+    onSettings: () -> Unit,
     onOpenCategory: (String) -> Unit
 ) {
     val rootVisible = categories.filter {
@@ -281,13 +286,18 @@ private fun HomeCategories(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("YO!", color = accent, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 3.sp)
-                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 42.sp)
+                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 36.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp)
                 Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "● ONLINE", color = if (editMode) YoOrange else accent, fontSize = 9.sp)
-                TextButton(onClick = { onEdit(!editMode) }) {
-                    Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else accent)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, "Настройки", tint = YoMuted)
+                    }
+                    TextButton(onClick = { onEdit(!editMode) }) {
+                        Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else accent)
+                    }
                 }
             }
         }
@@ -959,36 +969,6 @@ private fun SettingsScreen(
                         fontSize = 11.sp
                     )
                 }
-            }
-}
-
-@Composable
-private fun BottomDock(
-            screen: Screen,
-            accent: Color,
-            onHome: () -> Unit,
-            onSearch: () -> Unit,
-            onCategories: () -> Unit,
-            onSettings: () -> Unit
-        ) {
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).background(YoPanel)
-                    .border(1.dp, YoBorder, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                DockItem(Icons.Default.Home, "Домой", screen == Screen.Home, accent, onHome)
-                DockItem(Icons.Default.Search, "Поиск", screen == Screen.Search, accent, onSearch)
-                DockItem(Icons.Default.Folder, "Категории", screen == Screen.Categories, accent, onCategories)
-                DockItem(Icons.Default.Settings, "Настройки", screen == Screen.Settings, accent, onSettings)
-            }
-}
-
-@Composable
-private fun DockItem(icon: ImageVector, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
-            IconButton(onClick = onClick) {
-                Icon(icon, label, tint = if (selected) accent else YoMuted)
             }
 }
 
