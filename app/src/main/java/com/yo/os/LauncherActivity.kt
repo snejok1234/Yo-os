@@ -422,6 +422,8 @@ private fun HomeCategories(
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
         Spacer(Modifier.height(9.dp))
+        WeatherModule(activity)
+        Spacer(Modifier.height(9.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -1229,6 +1231,122 @@ private fun CategoryNameDialog(
             )
 }
 
+
+@Composable
+private fun WeatherModule(activity: LauncherActivity) {
+    val prefs = remember { activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE) }
+    var city by remember { mutableStateOf(prefs.getString("city", "") ?: "") }
+    var refresh by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<WeatherSnapshot?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(city, refresh) {
+        if (city.isBlank()) {
+            result = null
+            error = null
+            loading = false
+        } else {
+            loading = true
+            error = null
+            try {
+                result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val encoded = java.net.URLEncoder.encode(city, "UTF-8")
+                    val geo = java.net.URL("https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=1&language=ru&format=json")
+                    val gc = geo.openConnection() as java.net.HttpURLConnection
+                    gc.connectTimeout = 8000
+                    gc.readTimeout = 8000
+                    val geoText = gc.inputStream.bufferedReader().use { it.readText() }
+                    gc.disconnect()
+                    val places = org.json.JSONObject(geoText).optJSONArray("results")
+                        ?: throw IllegalStateException("Город не найден")
+                    if (places.length() == 0) throw IllegalStateException("Город не найден")
+                    val place = places.getJSONObject(0)
+                    val lat = place.getDouble("latitude")
+                    val lon = place.getDouble("longitude")
+                    val name = place.optString("name", city)
+                    val country = place.optString("country", "")
+                    val url = java.net.URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&timezone=auto")
+                    val wc = url.openConnection() as java.net.HttpURLConnection
+                    wc.connectTimeout = 8000
+                    wc.readTimeout = 8000
+                    val weatherText = wc.inputStream.bufferedReader().use { it.readText() }
+                    wc.disconnect()
+                    val current = org.json.JSONObject(weatherText).getJSONObject("current")
+                    WeatherSnapshot(
+                        city = if (country.isBlank()) name else name + ", " + country,
+                        temperature = current.getDouble("temperature_2m"),
+                        feelsLike = current.getDouble("apparent_temperature"),
+                        humidity = current.getInt("relative_humidity_2m"),
+                        wind = current.getDouble("wind_speed_10m"),
+                        code = current.getInt("weather_code"),
+                        isDay = current.optInt("is_day", 1) == 1
+                    )
+                }
+            } catch (e: Exception) {
+                error = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось получить данные"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
+        .border(1.dp, YoPurple.copy(alpha = 0.42f), RoundedCornerShape(13.dp)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ATMOSPHERE / ПОГОДА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                Text(if (city.isBlank()) "ГОРОД НЕ ВЫБРАН" else city.uppercase(Locale.getDefault()),
+                    color = YoMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { refresh++ }, enabled = city.isNotBlank() && !loading) {
+                Icon(Icons.Default.Refresh, "Обновить погоду", tint = YoGold)
+            }
+        }
+        when {
+            city.isBlank() -> Text("Укажи город в настройках, чтобы активировать погодный модуль.", color = YoWhite, fontSize = 10.sp)
+            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = YoGold, strokeWidth = 2.dp)
+                Text("  ПОЛУЧЕНИЕ ДАННЫХ…", color = YoMuted, fontSize = 9.sp)
+            }
+            result != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(weatherIcon(result!!.code, result!!.isDay), fontSize = 31.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(result!!.temperature.toInt().toString() + "°", color = YoWhite, fontSize = 27.sp, fontWeight = FontWeight.Light)
+                    Text(weatherDescription(result!!.code), color = YoGold, fontSize = 10.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("ОЩУЩАЕТСЯ " + result!!.feelsLike.toInt() + "°", color = YoWhite, fontSize = 8.sp)
+                    Text("ВЛАЖНОСТЬ " + result!!.humidity + "%", color = YoMuted, fontSize = 8.sp)
+                    Text("ВЕТЕР " + result!!.wind.toInt() + " КМ/Ч", color = YoMuted, fontSize = 8.sp)
+                }
+            }
+            else -> Text(error ?: "Нет данных. Проверь подключение и название города.", color = YoOrange, fontSize = 10.sp)
+        }
+    }
+}
+
+private data class WeatherSnapshot(
+    val city: String, val temperature: Double, val feelsLike: Double,
+    val humidity: Int, val wind: Double, val code: Int, val isDay: Boolean
+)
+
+private fun weatherDescription(code: Int): String = when (code) {
+    0 -> "ЯСНО"; 1 -> "ПРЕИМУЩЕСТВЕННО ЯСНО"; 2 -> "ПЕРЕМЕННАЯ ОБЛАЧНОСТЬ"; 3 -> "ПАСМУРНО"
+    45, 48 -> "ТУМАН"; 51, 53, 55, 56, 57 -> "МОРОСЬ"; 61, 63, 65, 66, 67 -> "ДОЖДЬ"
+    71, 73, 75, 77, 85, 86 -> "СНЕГ"; 80, 81, 82 -> "ЛИВЕНЬ"; 95, 96, 99 -> "ГРОЗА"
+    else -> "ПОГОДА НЕИЗВЕСТНА"
+}
+
+private fun weatherIcon(code: Int, day: Boolean): String = when (code) {
+    0 -> if (day) "☀" else "☾"
+    1, 2 -> "⛅"; 3, 45, 48 -> "☁"
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> "🌧"
+    71, 73, 75, 77, 85, 86 -> "❄"; 95, 96, 99 -> "⛈"
+    else -> "✦"
+}
+
 @Composable
 private fun SettingsScreen(
             activity: LauncherActivity,
@@ -1270,6 +1388,7 @@ private fun SettingsScreen(
                 }
             }
 
+            var weatherCity by remember { mutableStateOf(activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE).getString("city", "") ?: "") }
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1303,6 +1422,19 @@ private fun SettingsScreen(
                             FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
                         }
                     }
+                }
+                item {
+                    Text("WEATHER MODULE / ПОГОДА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    OutlinedTextField(value = weatherCity, onValueChange = { weatherCity = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Город") }, placeholder = { Text("Например, Portsmouth") })
+                    Text("Источник данных — Open-Meteo. Геолокация телефона не используется.",
+                        color = YoMuted, fontSize = 10.sp)
+                    Button(onClick = {
+                        activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE).edit()
+                            .putString("city", weatherCity.trim()).apply()
+                        Toast.makeText(activity, "Город сохранён", Toast.LENGTH_SHORT).show()
+                    }, enabled = weatherCity.isNotBlank()) { Text("СОХРАНИТЬ ГОРОД") }
                 }
                 item {
                     Text("DATA CORE / РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
