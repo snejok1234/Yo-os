@@ -330,31 +330,55 @@ private fun HomeCategories(
             }
         }
         Spacer(Modifier.height(8.dp))
+        val coreTransition = rememberInfiniteTransition(label = "energy-core")
+        val corePulse by coreTransition.animateFloat(
+            initialValue = 0.82f, targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "core-pulse"
+        )
         Row(
-            Modifier.fillMaxWidth()
-                .background(Color(0xFF17151A).copy(alpha = 0.88f), RoundedCornerShape(10.dp))
-                .border(1.dp, YoGold.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().height(104.dp)
+                .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(Modifier.size(34.dp)) {
-                drawCircle(YoOrange.copy(alpha = 0.12f), radius = size.minDimension / 2f)
-                drawCircle(YoGold.copy(alpha = 0.8f), radius = size.minDimension * 0.22f)
-                drawCircle(YoGold.copy(alpha = 0.25f), radius = size.minDimension * 0.42f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+            Canvas(Modifier.size(82.dp)) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.minDimension * 0.36f
+                drawCircle(YoOrange.copy(alpha = 0.08f), radius = radius * 1.8f * corePulse, center = c)
+                drawCircle(YoGold.copy(alpha = 0.22f), radius = radius * 1.35f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+                drawCircle(YoOrange.copy(alpha = 0.55f), radius = radius, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f))
+                drawCircle(YoGold.copy(alpha = 0.95f), radius = radius * 0.36f * corePulse, center = c)
+                drawCircle(Color.White.copy(alpha = 0.72f), radius = radius * 0.12f, center = Offset(c.x - 3f, c.y - 4f))
+                for (i in 0 until 8) {
+                    val angle = i * 0.785398f
+                    val inner = radius * 1.08f
+                    val outer = radius * (1.20f + if (i % 2 == 0) 0.12f else 0f)
+                    drawLine(YoGold.copy(alpha = 0.65f), Offset(c.x + kotlin.math.cos(angle) * inner, c.y + kotlin.math.sin(angle) * inner), Offset(c.x + kotlin.math.cos(angle) * outer, c.y + kotlin.math.sin(angle) * outer), 1.2f)
+                }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("PLAYER PROFILE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                Text("Пробуждение системы", color = YoWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("ENERGY CORE", color = YoGold, fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text("Ядро Искры", color = YoWhite, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text("СИСТЕМА АКТИВНА  •  ЭНЕРГИЯ СТАБИЛЬНА", color = YoMuted, fontSize = 7.sp, letterSpacing = 0.5.sp)
             }
-            Text("RANK  E", color = YoGold, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("✦", color = YoGold.copy(alpha = 0.85f), fontSize = 22.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("MODULES", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onPage(selectedPage - 1) }, enabled = selectedPage > 0) {
                 Icon(Icons.Default.ArrowBack, "Предыдущая страница")
             }
-            Text("СТРАНИЦА ${selectedPage + 1}", color = YoWhite, modifier = Modifier.weight(1f))
+            Text("SECTOR  /  ${(selectedPage + 1).toString().padStart(2, '0')}", color = YoMuted, fontSize = 9.sp, letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
             IconButton(onClick = { onPage(selectedPage + 1) }, enabled = selectedPage < maxPage) {
                 Icon(Icons.Default.ArrowForward, "Следующая страница")
             }
@@ -459,9 +483,9 @@ private fun CategoryCard(
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(7.dp))
-            Text(category.name, color = YoWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${apps.size}", color = YoMuted, fontSize = 9.sp)
+            Text(category.name.uppercase(Locale.getDefault()), color = YoWhite, fontWeight = FontWeight.SemiBold, fontSize = 10.sp,
+                letterSpacing = 0.6.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${apps.size.toString().padStart(2, '0')}", color = YoGold.copy(alpha = 0.8f), fontSize = 8.sp, letterSpacing = 0.8.sp)
         }
         Spacer(Modifier.height(8.dp))
         if (apps.isNotEmpty()) {
