@@ -136,6 +136,12 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
     var editMode by remember { mutableStateOf(false) }
     var selectedPage by remember { mutableIntStateOf(0) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var appLibraryReturnScreen by remember { mutableStateOf(Screen.Home) }
+
+    fun openAppLibrary(from: Screen) {
+        appLibraryReturnScreen = from
+        screen = Screen.AppLibrary
+    }
 
     fun persist(next: List<Category>) {
         categories = next
@@ -179,7 +185,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             },
                             onCategoriesScreen = { screen = Screen.Categories },
                             onSettings = { screen = Screen.Settings },
-                            onOpenAppLibrary = { screen = Screen.AppLibrary },
+                            onOpenAppLibrary = { openAppLibrary(Screen.Home) },
                             onOpenCategory = {
                                 selectedCategoryId = it
                                 screen = Screen.CategoryContents
@@ -191,12 +197,13 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             onBack = { screen = Screen.Home },
                             onCategories = { persist(it) },
                             onOpenSearch = { screen = Screen.Search },
-                            onOpenAppLibrary = { screen = Screen.AppLibrary }
+                            onOpenAppLibrary = { openAppLibrary(Screen.Categories) }
                         )
                         Screen.AppLibrary -> AppLibraryScreen(
+                            activity = activity,
                             apps = apps,
                             categories = categories,
-                            onBack = { screen = Screen.Categories },
+                            onBack = { screen = appLibraryReturnScreen },
                             onCategories = { persist(it) },
                             onRefresh = { appCatalogRevision++ },
                             onLaunch = { activity.launchApp(it) },
@@ -939,6 +946,7 @@ private fun CategoryEditor(
 
 @Composable
 private fun AppLibraryScreen(
+    activity: LauncherActivity,
     apps: List<Launchable>,
     categories: List<Category>,
     onBack: () -> Unit,
@@ -947,13 +955,23 @@ private fun AppLibraryScreen(
     onLaunch: (String) -> Unit,
     onAppInfo: (String) -> Unit
 ) {
+    val prefs = remember { activity.getSharedPreferences("yo_app_library", Context.MODE_PRIVATE) }
+    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
-        val source = apps.filter { it.canLaunch }.sortedBy { it.label.lowercase(Locale.getDefault()) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var descending by remember { mutableStateOf(false) }
+    val filtered = remember(apps, query, favorites, favoritesOnly, descending) {
+        val source = apps.filter { it.canLaunch && (!favoritesOnly || it.packageName in favorites) }
+            .sortedWith(if (descending) compareByDescending<Launchable> { it.label.lowercase(Locale.getDefault()) }
+                else compareBy<Launchable> { it.label.lowercase(Locale.getDefault()) })
         if (query.isBlank()) source else source.filter {
             it.label.contains(query.trim(), ignoreCase = true) ||
                 it.packageName.contains(query.trim(), ignoreCase = true)
         }
+    }
+    fun toggleFavorite(packageName: String) {
+        favorites = if (packageName in favorites) favorites - packageName else favorites + packageName
+        prefs.edit().putStringSet("favorites", favorites).apply()
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -964,8 +982,21 @@ private fun AppLibraryScreen(
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Обновить список", tint = YoGold) }
         }
-        Text("${filtered.size} ПРИЛОЖЕНИЙ", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
-        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${filtered.size} / ${apps.size} ПРИЛОЖЕНИЙ", color = YoMuted, fontSize = 8.sp,
+                letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { descending = !descending }) {
+                Icon(Icons.Default.SortByAlpha, null, tint = YoGold, modifier = Modifier.size(15.dp))
+                Text(if (descending) "Я–А" else "А–Я", color = YoGold, fontSize = 9.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            FilterChip(selected = !favoritesOnly, onClick = { favoritesOnly = false },
+                label = { Text("ВСЕ") })
+            FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = true },
+                label = { Text("ИЗБРАННОЕ  •  ${favorites.size}") })
+        }
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF17151A), RoundedCornerShape(12.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
@@ -987,7 +1018,8 @@ private fun AppLibraryScreen(
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Ничего не найдено", color = YoMuted, fontSize = 12.sp)
+                Text(if (favoritesOnly && favorites.isEmpty()) "Добавляй приложения в избранное значком ★"
+                    else "Ничего не найдено", color = YoMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
         } else {
             LazyVerticalGrid(
@@ -998,14 +1030,24 @@ private fun AppLibraryScreen(
             ) {
                 items(filtered, key = { it.packageName }) { app ->
                     Column(
-                        Modifier.fillMaxWidth().clickable { onLaunch(app.packageName) }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AndroidAppIcon(app, 43.dp)
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Box(Modifier.clickable { onLaunch(app.packageName) }) {
+                                AndroidAppIcon(app, 43.dp)
+                            }
+                            IconButton(onClick = { toggleFavorite(app.packageName) },
+                                modifier = Modifier.size(25.dp)) {
+                                Icon(if (app.packageName in favorites) Icons.Default.Star else Icons.Default.StarBorder,
+                                    "Избранное", tint = if (app.packageName in favorites) YoGold else YoMuted,
+                                    modifier = Modifier.size(17.dp))
+                            }
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text(app.label, color = YoWhite, fontSize = 9.sp, maxLines = 2,
-                            minLines = 2, textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis)
+                            minLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { onLaunch(app.packageName) })
                     }
                 }
             }
