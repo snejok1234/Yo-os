@@ -12,6 +12,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,13 +53,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.*
 
-private val YoInk = Color(0xFF09090D)
-private val YoPanel = Color(0xFF14131A)
-private val YoBorder = Color(0xFF26232E)
-private val YoPurple = Color(0xFFA855F7)
-private val YoOrange = Color(0xFFFF851B)
-private val YoWhite = Color(0xFFF2F0F5)
-private val YoMuted = Color(0xFF77727F)
+private val YoInk = Color(0xFF08090D)
+private val YoPanel = Color(0xFF12131A)
+private val YoBorder = Color(0xFF34303A)
+private val YoPurple = Color(0xFF9B83D5)
+private val YoOrange = Color(0xFFFFA33A)
+private val YoGold = Color(0xFFFFC66D)
+private val YoWhite = Color(0xFFF4F0E9)
+private val YoMuted = Color(0xFF89838A)
 
 class LauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -232,20 +239,40 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
 
 @Composable
 private fun TechnicalBackground(accent: Color) {
+    val transition = rememberInfiniteTransition(label = "spark-field")
+    val drift by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "spark-drift"
+    )
     Canvas(Modifier.fillMaxSize()) {
-        val step = 38f
+        // Very subtle celestial grid, almost lost in the darkness.
+        val step = 52f
         var x = 0f
         while (x < size.width) {
-            drawLine(Color(0xFF1E1B25), Offset(x, 0f), Offset(x, size.height), 0.6f)
+            drawLine(Color(0xFF211D20).copy(alpha = 0.38f), Offset(x, 0f), Offset(x, size.height), 0.5f)
             x += step
         }
-        var y = 0f
-        while (y < size.height) {
-            drawLine(Color(0xFF1E1B25), Offset(0f, y), Offset(size.width, y), 0.6f)
-            y += step
+        // A deterministic field of drifting amber sparks.
+        for (i in 0 until 34) {
+            val seedX = ((i * 73) % 997) / 997f
+            val seedY = ((i * 137) % 991) / 991f
+            val y = (seedY + drift * (0.12f + (i % 4) * 0.035f)) % 1f
+            val pulse = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin((drift * 6.283f) + i))
+            val radius = if (i % 7 == 0) 2.2f else 0.9f + (i % 3) * 0.35f
+            drawCircle(
+                color = if (i % 5 == 0) YoGold.copy(alpha = 0.72f * pulse) else YoOrange.copy(alpha = 0.48f * pulse),
+                radius = radius,
+                center = Offset(seedX * size.width, y * size.height)
+            )
+            if (i % 7 == 0) {
+                val center = Offset(seedX * size.width, y * size.height)
+                drawLine(YoGold.copy(alpha = 0.24f * pulse), Offset(center.x - 5f, center.y), Offset(center.x + 5f, center.y), 0.8f)
+                drawLine(YoGold.copy(alpha = 0.24f * pulse), Offset(center.x, center.y - 5f), Offset(center.x, center.y + 5f), 0.8f)
+            }
         }
-        drawLine(accent, Offset(0f, 0f), Offset(54f, 0f), 3f)
-        drawLine(YoOrange, Offset(size.width - 54f, size.height), Offset(size.width, size.height), 3f)
+        drawLine(YoGold.copy(alpha = 0.75f), Offset(0f, 0f), Offset(46f, 0f), 2f)
+        drawLine(YoOrange.copy(alpha = 0.7f), Offset(size.width - 46f, size.height), Offset(size.width, size.height), 2f)
     }
 }
 
@@ -285,21 +312,42 @@ private fun HomeCategories(
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("YO!", color = accent, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 3.sp)
-                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 36.sp)
+                Text("YO! / SYSTEM", color = YoGold, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 2.6.sp)
+                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 42.sp, letterSpacing = (-1).sp)
+                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp)
-                Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "● ONLINE", color = if (editMode) YoOrange else accent, fontSize = 9.sp)
+                Text("✦  ENERGY ACTIVE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
+                Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "SYSTEM ONLINE", color = if (editMode) YoOrange else YoMuted, fontSize = 9.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, "Настройки", tint = YoMuted)
+                        Icon(Icons.Default.Settings, "Настройки", tint = YoGold)
                     }
                     TextButton(onClick = { onEdit(!editMode) }) {
-                        Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else accent)
+                        Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else YoGold)
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .background(Color(0xFF17151A).copy(alpha = 0.88f), RoundedCornerShape(10.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(34.dp)) {
+                drawCircle(YoOrange.copy(alpha = 0.12f), radius = size.minDimension / 2f)
+                drawCircle(YoGold.copy(alpha = 0.8f), radius = size.minDimension * 0.22f)
+                drawCircle(YoGold.copy(alpha = 0.25f), radius = size.minDimension * 0.42f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("PLAYER PROFILE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Text("Пробуждение системы", color = YoWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+            Text("RANK  E", color = YoGold, fontSize = 10.sp, letterSpacing = 1.sp)
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -386,8 +434,8 @@ private fun CategoryCard(
         Modifier
             .fillMaxWidth()
             .height(if (category.size > 1) 180.dp else 150.dp)
-            .background(YoPanel.copy(alpha = 0.96f), RoundedCornerShape(14.dp))
-            .border(1.dp, categoryColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .background(Color(0xFF111117).copy(alpha = 0.94f), RoundedCornerShape(12.dp))
+            .border(1.dp, categoryColor.copy(alpha = 0.62f), RoundedCornerShape(12.dp))
             .pointerInput(category.id, editMode) {
                 if (editMode) detectHorizontalDragGestures(
                     onDragStart = { dragDelta = 0f },
