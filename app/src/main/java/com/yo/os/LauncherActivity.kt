@@ -547,73 +547,13 @@ private fun CategoryCard(
             Text(apps.size.toString().padStart(2, '0'), color = YoGold,
                 fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                listOf(categoryColor.copy(alpha = 0.55f), YoBorder.copy(alpha = 0.35f), Color.Transparent)
-            )
-        ))
-        Spacer(Modifier.height(6.dp))
-        if (apps.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.height(34.dp)) {
-                apps.take(5).forEach { app ->
-                    Column(
-                        Modifier.width(38.dp).clickable { activity.launchApp(app.packageName) },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        AndroidAppIcon(app, 25.dp)
-                        Spacer(Modifier.height(3.dp))
-                        Text(app.label, color = YoWhite.copy(alpha = 0.88f), fontSize = 7.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (apps.size > 5) {
-                    Box(Modifier.size(34.dp).background(YoGold.copy(alpha = 0.09f), CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Text("+${apps.size - 5}", color = YoGold, fontSize = 9.sp)
-                    }
-                }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(42.dp)) {
-                Icon(Icons.Default.FolderOpen, null, tint = YoMuted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Нет приложений", color = YoMuted, fontSize = 8.sp)
-            }
-        }
-        if (children.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                children.take(2).forEach { child ->
-                    Text(child.name, color = categoryColor, fontSize = 7.sp,
-                        modifier = Modifier.background(categoryColor.copy(alpha = 0.10f), RoundedCornerShape(5.dp))
-                            .clickable(enabled = !editMode) { onOpenCategory(child.id) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                }
-                if (children.size > 2) Text("+${children.size - 2}", color = YoMuted, fontSize = 7.sp,
-                    modifier = Modifier.padding(vertical = 4.dp))
-            }
-        }
-        if (editMode) {
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.FolderOpen, null, tint = categoryColor.copy(alpha = 0.75f), modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("ОТКРЫТЬ КАТЕГОРИЮ", color = YoMuted, fontSize = 7.sp, letterSpacing = 0.8.sp)
             Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(27.dp)) {
-                    Icon(Icons.Default.ArrowBack, "Переместить влево", tint = accent, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = { onMove(1) }, modifier = Modifier.size(27.dp)) {
-                    Icon(Icons.Default.ArrowForward, "Переместить вправо", tint = accent, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                Text("SIZE", color = YoMuted, fontSize = 7.sp, letterSpacing = 1.sp)
-                IconButton(onClick = { onResize(-1) }, modifier = Modifier.size(27.dp)) {
-                    Icon(Icons.Default.Remove, "Уменьшить", tint = YoMuted, modifier = Modifier.size(16.dp))
-                }
-                Text("${category.size}", color = YoWhite, fontSize = 9.sp)
-                IconButton(onClick = { onResize(1) }, modifier = Modifier.size(27.dp)) {
-                    Icon(Icons.Default.Add, "Увеличить", tint = categoryColor, modifier = Modifier.size(16.dp))
-                }
-            }
+            Text("${apps.size.toString().padStart(2, '0')} APPS", color = YoGold, fontSize = 8.sp)
         }
     }
 }
@@ -877,282 +817,69 @@ private fun AppLibraryScreen(
     onAppInfo: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var selectedApp by remember { mutableStateOf<Launchable?>(null) }
-    var filter by remember { mutableStateOf("ВСЕ") }
-    val filtered = remember(apps, query, filter) {
-        val base = when (filter) {
-            "ЗАПУСК" -> apps.filter { it.canLaunch }
-            "СИСТЕМНЫЕ" -> apps.filter { it.isSystem }
-            "БЕЗ ИКОНКИ" -> apps.filter { !it.canLaunch }
-            else -> apps
+    val filtered = remember(apps, query) {
+        val source = apps.filter { it.canLaunch }.sortedBy { it.label.lowercase(Locale.getDefault()) }
+        if (query.isBlank()) source else source.filter {
+            it.label.contains(query.trim(), ignoreCase = true) ||
+                it.packageName.contains(query.trim(), ignoreCase = true)
         }
-        if (query.isBlank()) base
-        else base.filter { it.label.contains(query.trim(), ignoreCase = true) ||
-            it.packageName.contains(query.trim(), ignoreCase = true) }
     }
-    val assignedCount = apps.count { app -> categories.any { app.packageName in it.appPackages } }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
             Column(Modifier.weight(1f)) {
-                Text("YO! / APPLICATION DATABASE", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
-                Text("ВСЕ ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("YO! / APPLICATION DRAWER", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                Text("ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
-            Text("${filtered.size}", color = YoGold, fontSize = 17.sp)
-        }
-        Text("УСТАНОВЛЕНО: ${apps.size}  •  РАСПРЕДЕЛЕНО: $assignedCount  •  СИСТЕМНЫЕ: ${apps.count { it.isSystem }}",
-            color = YoMuted, fontSize = 9.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("ВСЕ", "ЗАПУСК", "СИСТЕМНЫЕ", "БЕЗ ИКОНКИ").forEach { item ->
-                FilterChip(selected = filter == item, onClick = { filter = item },
-                    label = { Text(item, fontSize = 8.sp) })
-            }
-            Spacer(Modifier.weight(1f))
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Обновить список", tint = YoGold) }
         }
-        Spacer(Modifier.height(8.dp))
+        Text("${filtered.size} ПРИЛОЖЕНИЙ", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF17151A), RoundedCornerShape(11.dp))
-                .border(1.dp, YoGold.copy(alpha = 0.35f), RoundedCornerShape(11.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(Color(0xFF17151A), RoundedCornerShape(12.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.Search, "Поиск", tint = YoGold)
             Spacer(Modifier.width(9.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("Название или пакет приложения", color = YoMuted, fontSize = 12.sp)
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
+                if (query.isBlank()) Text("Поиск приложений", color = YoMuted, fontSize = 12.sp)
+                BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
                     textStyle = LocalTextStyle.current.copy(color = YoWhite, fontSize = 12.sp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    modifier = Modifier.fillMaxWidth())
             }
-            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+            if (query.isNotBlank()) IconButton(onClick = { query = "" }) {
                 Icon(Icons.Default.Close, "Очистить", tint = YoMuted)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(filtered, key = { it.packageName }) { app ->
-                val assigned = categories.count { app.packageName in it.appPackages }
-                Row(
-                    Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(10.dp))
-                        .border(1.dp, YoBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                        .clickable { selectedApp = app }
-                        .padding(horizontal = 11.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AndroidAppIcon(app, 36.dp)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(app.label, color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            buildString {
-                                append(if (assigned == 0) "НЕ РАСПРЕДЕЛЕНО" else "КАТЕГОРИЙ: $assigned")
-                                append(if (app.isSystem) "  •  СИСТЕМНОЕ" else "  •  ПОЛЬЗОВАТЕЛЬСКОЕ")
-                                if (!app.canLaunch) append("  •  НЕТ ЯРЛЫКА")
-                            },
-                            color = if (assigned == 0) YoOrange else YoMuted, fontSize = 7.sp,
-                            letterSpacing = 0.35.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(Icons.Default.Tune, "Назначить категории", tint = YoGold)
-                }
+        Spacer(Modifier.height(12.dp))
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Ничего не найдено", color = YoMuted, fontSize = 12.sp)
             }
-            if (filtered.isEmpty()) item {
-                Text("Приложения не найдены", color = YoMuted, modifier = Modifier.padding(20.dp))
-            }
-        }
-    }
-
-    val app = selectedApp
-    if (app != null) {
-        AlertDialog(
-            onDismissRequest = { selectedApp = null },
-            containerColor = YoPanel,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AndroidAppIcon(app, 34.dp)
-                    Text(app.label, color = YoWhite, modifier = Modifier.padding(start = 10.dp),
-                        fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            },
-            text = {
-                Column {
-                    Text(app.packageName, color = YoMuted, fontSize = 9.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        if (app.canLaunch) Button(onClick = { onLaunch(app.packageName); selectedApp = null }) {
-                            Icon(Icons.Default.PlayArrow, null); Text("ОТКРЫТЬ")
-                        }
-                        OutlinedButton(onClick = { onAppInfo(app.packageName) }) { Text("СВЕДЕНИЯ") }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("НАЗНАЧЕНИЕ ПО КАТЕГОРИЯМ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
-                    Spacer(Modifier.height(8.dp))
-                    if (categories.isEmpty()) Text("Сначала создай категорию.", color = YoMuted)
-                    else LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                        items(categories.sortedWith(compareBy<Category> { it.parentId != null }.thenBy { it.name }),
-                            key = { it.id }) { category ->
-                            val checked = app.packageName in category.appPackages
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    val updated = category.copy(appPackages = if (checked)
-                                        category.appPackages - app.packageName else category.appPackages + app.packageName)
-                                    onCategories(categories.map { if (it.id == category.id) updated else it })
-                                }.padding(vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = { value ->
-                                    val updated = category.copy(appPackages = if (value)
-                                        category.appPackages + app.packageName else category.appPackages - app.packageName)
-                                    onCategories(categories.map { if (it.id == category.id) updated else it })
-                                })
-                                Column(Modifier.weight(1f)) {
-                                    Text(category.name, color = YoWhite, fontSize = 11.sp)
-                                    Text(if (category.parentId == null) "КАТЕГОРИЯ" else "ПОДКАТЕГОРИЯ",
-                                        color = YoMuted, fontSize = 7.sp)
-                                }
-                                Box(Modifier.size(8.dp).background(Color(category.color), CircleShape))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { selectedApp = null }) { Text("ГОТОВО", color = YoGold) } }
-        )
-    }
-}
-
-@Composable
-private fun CategoryEditor(
-            category: Category,
-            categories: List<Category>,
-            apps: List<Launchable>,
-            expanded: Boolean,
-            onExpand: () -> Unit,
-            onRename: () -> Unit,
-            onSubcategory: (String) -> Unit,
-            onDelete: () -> Unit,
-            onCategory: (Category) -> Unit
-        ) {
-            val color = Color(category.color)
-            Column(
-                Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(12.dp))
-                    .border(1.dp, color.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
-                    .padding(10.dp)
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                verticalArrangement = Arrangement.spacedBy(15.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryEmblem(category.iconKey, color, Modifier.size(36.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(category.name, color = YoWhite, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (category.parentId == null) "Страница ${category.page + 1}" else "Подкатегория",
-                            color = YoMuted,
-                            fontSize = 9.sp
-                        )
-                    }
-                    if (category.pinned) Text("PIN", color = YoOrange, fontSize = 8.sp)
-                    IconButton(onClick = onExpand) {
-                        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            "Развернуть", tint = YoMuted)
+                items(filtered, key = { it.packageName }) { app ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable { onLaunch(app.packageName) }.padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AndroidAppIcon(app, 43.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(app.label, color = YoWhite, fontSize = 9.sp, maxLines = 2,
+                            minLines = 2, textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
-
-                if (expanded) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = onRename) { Text("ИМЯ") }
-                        OutlinedButton(onClick = { onSubcategory(category.id) }) { Text("ПОДКАТ.") }
-                        OutlinedButton(onClick = {
-                            onCategory(category.copy(hidden = !category.hidden))
-                        }) { Text(if (category.hidden) "ПОКАЗАТЬ" else "СКРЫТЬ") }
-                        OutlinedButton(onClick = {
-                            onCategory(category.copy(pinned = !category.pinned))
-                        }) { Text(if (category.pinned) "ОТКРЕПИТЬ" else "ЗАКРЕПИТЬ") }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("ЦВЕТ", color = YoMuted, fontSize = 9.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CategoryDefaults.colors.forEach { value ->
-                            val swatch = Color(value)
-                            Box(
-                                Modifier.size(34.dp).background(swatch, CircleShape)
-                                    .border(if (category.color == value) 2.dp else 1.dp, YoWhite, CircleShape)
-                                    .clickable { onCategory(category.copy(color = value)) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("ИКОНКА", color = YoMuted, fontSize = 9.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("folder", "bank", "chat", "music", "cart", "search", "work", "games", "tools")
-                            .forEach { key ->
-                                val keyColor = if (category.iconKey == key) color else YoMuted
-                                IconButton(onClick = { onCategory(category.copy(iconKey = key)) }) {
-                                    Icon(categoryIcon(key), key, tint = keyColor)
-                                }
-                            }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("ПОРЯДОК", color = YoMuted, fontSize = 9.sp)
-                        IconButton(onClick = {
-                            onCategory(category.copy(order = (category.order - 1).coerceAtLeast(0)))
-                        }) { Icon(Icons.Default.KeyboardArrowUp, "Выше") }
-                        IconButton(onClick = {
-                            onCategory(category.copy(order = category.order + 1))
-                        }) { Icon(Icons.Default.KeyboardArrowDown, "Ниже") }
-                        Text("РАЗМЕР", color = YoMuted, fontSize = 9.sp)
-                        IconButton(onClick = {
-                            onCategory(category.copy(size = (category.size - 1).coerceIn(1, 3)))
-                        }) { Icon(Icons.Default.Remove, "Уменьшить") }
-                        Text("${category.size}", color = YoWhite)
-                        IconButton(onClick = {
-                            onCategory(category.copy(size = (category.size + 1).coerceIn(1, 3)))
-                        }) { Icon(Icons.Default.Add, "Увеличить") }
-                        Text("СТР.", color = YoMuted, fontSize = 9.sp)
-                        IconButton(onClick = {
-                            onCategory(category.copy(page = (category.page - 1).coerceAtLeast(0)))
-                        }) { Icon(Icons.Default.ArrowBack, "Предыдущая страница") }
-                        Text("${category.page + 1}", color = YoWhite)
-                        IconButton(onClick = {
-                            onCategory(category.copy(page = category.page + 1))
-                        }) { Icon(Icons.Default.ArrowForward, "Следующая страница") }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-                    Text("ПРИЛОЖЕНИЯ В КАТЕГОРИИ", color = YoMuted, fontSize = 9.sp)
-                    apps.forEach { app ->
-                        val selected = app.packageName in category.appPackages
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                val packages = if (selected) category.appPackages - app.packageName
-                                else category.appPackages + app.packageName
-                                onCategory(category.copy(appPackages = packages))
-                            }.padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AndroidAppIcon(app, 24.dp)
-                            Text(app.label, color = YoWhite, fontSize = 10.sp, modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                maxLines = 1)
-                            Checkbox(checked = selected, onCheckedChange = { checked ->
-                                val packages = if (checked) category.appPackages + app.packageName
-                                else category.appPackages - app.packageName
-                                onCategory(category.copy(appPackages = packages))
-                            })
-                        }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onDelete) {
-                        Text("УДАЛИТЬ КАТЕГОРИЮ", color = YoOrange)
-                    }
-                }
+            }
         }
+    }
 }
 
 @Composable
@@ -1234,28 +961,6 @@ private fun CategoryContents(
                         Text("OPEN SUBMODULE", color = YoMuted, fontSize = 7.sp, letterSpacing = 1.sp)
                     }
                     Icon(Icons.Default.ChevronRight, "Открыть", tint = YoGold)
-                }
-            }
-        }
-        if (categoryApps.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(3.dp))
-                Text("INSTALLED APPS  /  ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 9.sp,
-                    letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-            }
-            items(categoryApps, key = { "app-${it.packageName}" }) { app ->
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF141319), RoundedCornerShape(11.dp))
-                        .border(1.dp, YoBorder.copy(alpha = 0.7f), RoundedCornerShape(11.dp))
-                        .clickable { activity.launchApp(app.packageName) }.padding(horizontal = 11.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AndroidAppIcon(app, 34.dp)
-                    Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                        Text(app.label, color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text("APPLICATION", color = YoMuted, fontSize = 7.sp, letterSpacing = 1.sp)
-                    }
-                    Icon(Icons.Default.OpenInNew, "Запустить", tint = categoryColor, modifier = Modifier.size(17.dp))
                 }
             }
         }
