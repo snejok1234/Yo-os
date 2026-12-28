@@ -127,7 +127,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
     ) }
     var columns by remember { mutableIntStateOf(
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
-            .getInt("columns", 2).coerceIn(2, 4)
+            .getInt("columns", 2).coerceIn(1, 5)
     ) }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
     val apps = remember(appCatalogRevision) { activity.loadApps() }
@@ -1257,7 +1257,7 @@ private fun SettingsScreen(
                     Text("LAYOUT GRID / СЕТКА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (2..4).forEach { count ->
+                        (1..5).forEach { count ->
                             FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
                         }
                     }
