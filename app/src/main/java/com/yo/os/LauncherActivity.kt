@@ -75,20 +75,23 @@ class LauncherActivity : ComponentActivity() {
     }
 
     fun loadApps(): List<Launchable> =
-        packageManager.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-            PackageManager.MATCH_DEFAULT_ONLY
-        ).asSequence()
-            .filter { it.activityInfo.packageName != packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .map {
-                Launchable(
-                    it.loadLabel(packageManager).toString(),
-                    it.activityInfo.packageName,
-                    it.loadIcon(packageManager)
-                )
+        packageManager.getInstalledApplications(PackageManager.MATCH_ALL)
+            .asSequence()
+            .filter { it.packageName != packageName }
+            .distinctBy { it.packageName }
+            .mapNotNull { info ->
+                try {
+                    val launchIntent = packageManager.getLaunchIntentForPackage(info.packageName)
+                    Launchable(
+                        label = info.loadLabel(packageManager).toString().ifBlank { info.packageName },
+                        packageName = info.packageName,
+                        icon = info.loadIcon(packageManager),
+                        isSystem = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
+                        canLaunch = launchIntent != null
+                    )
+                } catch (_: Exception) { null }
             }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
+            .sortedWith(compareBy<Launchable> { it.label.lowercase(Locale.getDefault()) }.thenBy { it.packageName })
             .toList()
 
     fun openBrowser(url: String) {
@@ -121,7 +124,8 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("columns", 2).coerceIn(2, 4)
     ) }
-    val apps = remember { activity.loadApps() }
+    var appCatalogRevision by remember { mutableIntStateOf(0) }
+    val apps = remember(appCatalogRevision) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
     var categories by remember { mutableStateOf(manager.load(apps)) }
     var editMode by remember { mutableStateOf(false) }
@@ -187,7 +191,17 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             apps = apps,
                             categories = categories,
                             onBack = { screen = Screen.Categories },
-                            onCategories = { persist(it) }
+                            onCategories = { persist(it) },
+                            onRefresh = { appCatalogRevision++ },
+                            onLaunch = { activity.launchApp(it) },
+                            onAppInfo = { packageName ->
+                                runCatching {
+                                    activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:$packageName")))
+                                }.onFailure {
+                                    Toast.makeText(activity, "Не удалось открыть сведения о приложении", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         )
                         Screen.CategoryContents -> {
                             val category = categories.firstOrNull { it.id == selectedCategoryId }
@@ -829,13 +843,23 @@ private fun AppLibraryScreen(
     apps: List<Launchable>,
     categories: List<Category>,
     onBack: () -> Unit,
-    onCategories: (List<Category>) -> Unit
+    onCategories: (List<Category>) -> Unit,
+    onRefresh: () -> Unit,
+    onLaunch: (String) -> Unit,
+    onAppInfo: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var selectedApp by remember { mutableStateOf<Launchable?>(null) }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter { it.label.contains(query.trim(), ignoreCase = true) ||
+    var filter by remember { mutableStateOf("ВСЕ") }
+    val filtered = remember(apps, query, filter) {
+        val base = when (filter) {
+            "ЗАПУСК" -> apps.filter { it.canLaunch }
+            "СИСТЕМНЫЕ" -> apps.filter { it.isSystem }
+            "БЕЗ ИКОНКИ" -> apps.filter { !it.canLaunch }
+            else -> apps
+        }
+        if (query.isBlank()) base
+        else base.filter { it.label.contains(query.trim(), ignoreCase = true) ||
             it.packageName.contains(query.trim(), ignoreCase = true) }
     }
     val assignedCount = apps.count { app -> categories.any { app.packageName in it.appPackages } }
@@ -849,8 +873,17 @@ private fun AppLibraryScreen(
             }
             Text("${filtered.size}", color = YoGold, fontSize = 17.sp)
         }
-        Text("Найдено приложений: ${apps.size}  •  Распределено: $assignedCount", color = YoMuted, fontSize = 9.sp)
-        Spacer(Modifier.height(12.dp))
+        Text("УСТАНОВЛЕНО: ${apps.size}  •  РАСПРЕДЕЛЕНО: $assignedCount  •  СИСТЕМНЫЕ: ${apps.count { it.isSystem }}",
+            color = YoMuted, fontSize = 9.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("ВСЕ", "ЗАПУСК", "СИСТЕМНЫЕ", "БЕЗ ИКОНКИ").forEach { item ->
+                FilterChip(selected = filter == item, onClick = { filter = item },
+                    label = { Text(item, fontSize = 8.sp) })
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Обновить список", tint = YoGold) }
+        }
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF17151A), RoundedCornerShape(11.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.35f), RoundedCornerShape(11.dp))
@@ -888,8 +921,14 @@ private fun AppLibraryScreen(
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(app.label, color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (assigned == 0) "НЕ РАСПРЕДЕЛЕНО" else "КАТЕГОРИЙ: $assigned",
-                            color = if (assigned == 0) YoOrange else YoMuted, fontSize = 8.sp, letterSpacing = 0.7.sp)
+                        Text(
+                            buildString {
+                                append(if (assigned == 0) "НЕ РАСПРЕДЕЛЕНО" else "КАТЕГОРИЙ: $assigned")
+                                append(if (app.isSystem) "  •  СИСТЕМНОЕ" else "  •  ПОЛЬЗОВАТЕЛЬСКОЕ")
+                                if (!app.canLaunch) append("  •  НЕТ ЯРЛЫКА")
+                            },
+                            color = if (assigned == 0) YoOrange else YoMuted, fontSize = 7.sp,
+                            letterSpacing = 0.35.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Default.Tune, "Назначить категории", tint = YoGold)
                 }
@@ -914,7 +953,16 @@ private fun AppLibraryScreen(
             },
             text = {
                 Column {
-                    Text("ДОБАВИТЬ В КАТЕГОРИИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text(app.packageName, color = YoMuted, fontSize = 9.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (app.canLaunch) Button(onClick = { onLaunch(app.packageName); selectedApp = null }) {
+                            Icon(Icons.Default.PlayArrow, null); Text("ОТКРЫТЬ")
+                        }
+                        OutlinedButton(onClick = { onAppInfo(app.packageName) }) { Text("СВЕДЕНИЯ") }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("НАЗНАЧЕНИЕ ПО КАТЕГОРИЯМ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
                     Spacer(Modifier.height(8.dp))
                     if (categories.isEmpty()) Text("Сначала создай категорию.", color = YoMuted)
                     else LazyColumn(Modifier.heightIn(max = 340.dp)) {
