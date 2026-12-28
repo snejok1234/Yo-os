@@ -870,10 +870,45 @@ private fun CategoryEditor(
             }
         }
         if (expanded) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onRename) { Text("ИМЯ", color = YoGold, fontSize = 9.sp) }
                 TextButton(onClick = { onSubcategory(category.id) }) { Text("+ ПОДКАТЕГОРИЯ", color = YoGold, fontSize = 9.sp) }
                 TextButton(onClick = onDelete) { Text("УДАЛИТЬ", color = Color(0xFFFF7777), fontSize = 9.sp) }
+            }
+            Text("ЦВЕТ СЕКТОРА", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 7.dp)) {
+                listOf(0xFFA855F7, 0xFFFF851B, 0xFF22D3EE, 0xFFE879F9, 0xFF60A5FA, 0xFF34D399, 0xFFFACC15, 0xFFFB7185, 0xFF9CA3AF).forEach { raw ->
+                    val swatch = Color(raw.toInt())
+                    Box(Modifier.size(25.dp).background(swatch, CircleShape)
+                        .border(if (category.color == raw.toInt()) 3.dp else 1.dp, YoWhite.copy(alpha = 0.8f), CircleShape)
+                        .clickable { onCategory(category.copy(color = raw.toInt())) })
+                }
+            }
+            Text("ЭМБЛЕМА", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(vertical = 7.dp)) {
+                listOf("folder", "bank", "chat", "music", "cart", "search", "work", "games", "tools", "favorite").forEach { key ->
+                    Box(Modifier.size(34.dp).background(
+                        if (category.iconKey == key) Color(category.color).copy(alpha = 0.28f) else YoInk,
+                        RoundedCornerShape(8.dp)
+                    ).border(1.dp, if (category.iconKey == key) Color(category.color) else YoBorder, RoundedCornerShape(8.dp))
+                        .clickable { onCategory(category.copy(iconKey = key)) }, contentAlignment = Alignment.Center) {
+                        Icon(categoryIcon(key), key, tint = if (category.iconKey == key) Color(category.color) else YoMuted,
+                            modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("РАЗМЕР КАРТОЧКИ", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                (1..3).forEach { size ->
+                    FilterChip(selected = category.size == size, onClick = { onCategory(category.copy(size = size)) },
+                        label = { Text("$size") }, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+            if (category.parentId == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ЗАКРЕПИТЬ СЕКТОР", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = category.pinned, onCheckedChange = { onCategory(category.copy(pinned = it)) })
+                }
             }
             HorizontalDivider(color = YoBorder)
             Text("ПРИЛОЖЕНИЯ В КАТЕГОРИИ", color = YoMuted, fontSize = 9.sp,
