@@ -177,8 +177,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         Screen.CategoryContents -> {
                             val category = categories.firstOrNull { it.id == selectedCategoryId }
                             if (category != null) {
-                                CategoryContents(
-                                    category = category,
+                                CategoryContents(                                    category = category,
                                     categories = categories,
                                     apps = apps,
                                     activity = activity,
@@ -217,7 +216,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                 if (screen == Screen.Home) {
                     FloatingActionButton(
                         onClick = { screen = Screen.Search },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 22.dp),
+                        modifier = Modifier.align(Alignment.End).padding(end = 20.dp, bottom = 22.dp),
                         containerColor = Color(accentArgb),
                         contentColor = YoInk,
                         shape = CircleShape
@@ -357,8 +356,7 @@ private fun HomeCategories(
                     },
                     onPageMove = { page ->
                         onCategories(categories.map {
-                            if (it.id == category.id) it.copy(page = page.coerceAtLeast(0))
-                            else it
+                            if (it.id == category.id) it.copy(page = page.coerceAtLeast(0))                            else it
                         })
                     }
                 )
@@ -537,8 +535,7 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
             items(filtered, key = { it.packageName }) { app ->
                 Column(
                     Modifier.background(YoPanel, RoundedCornerShape(10.dp)).clickable {
-                        activity.launchApp(app.packageName)
-                    }.padding(8.dp),
+                        activity.launchApp(app.packageName)                    }.padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AndroidAppIcon(app, 32.dp)
@@ -717,8 +714,7 @@ private fun CategoryEditor(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("ИКОНКА", color = YoMuted, fontSize = 9.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("ИКОНКА", color = YoMuted, fontSize = 9.sp)                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("folder", "bank", "chat", "music", "cart", "search", "work", "games", "tools")
                             .forEach { key ->
                                 val keyColor = if (category.iconKey == key) color else YoMuted
@@ -898,89 +894,3 @@ private fun SettingsScreen(
                     } catch (error: Exception) {
                         Toast.makeText(activity, "Ошибка экспорта", Toast.LENGTH_SHORT).show()
                     }
-                }
-            }
-            val importLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                if (uri != null) {
-                    try {
-                        val json = activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: throw IllegalArgumentException("Cannot read file")
-                        onCategories(manager.importJson(json))
-                        Toast.makeText(activity, "Конфигурация импортирована", Toast.LENGTH_SHORT).show()
-                    } catch (error: Exception) {
-                        Toast.makeText(activity, "Неверный файл конфигурации", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-
-            LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 20.dp)
-            ) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoOrange) }
-                        Text("НАСТРОЙКИ YO!", color = accent, fontWeight = FontWeight.Black)
-                    }
-                }
-                item {
-                    Text("АКЦЕНТ", color = YoMuted, fontSize = 9.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(YoPurple.value.toInt(), YoOrange.value.toInt(), 0xFF22D3EE.toInt(),
-                            0xFFA3E635.toInt(), YoWhite.value.toInt()).forEach { value ->
-                            Box(
-                                Modifier.size(40.dp).background(Color(value), CircleShape)
-                                    .border(if (accent.value.toInt() == value) 3.dp else 1.dp, YoWhite, CircleShape)
-                                    .clickable { onAccent(value) }
-                            )
-                        }
-                    }
-                }
-                item {
-                    Text("СЕТКА", color = YoMuted, fontSize = 9.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (2..4).forEach { count ->
-                            FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
-                        }
-                    }
-                }
-                item {
-                    Text("РЕЗЕРВНАЯ КОПИЯ", color = YoMuted, fontSize = 9.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { exportLauncher.launch("yo-os-categories.json") }) {
-                            Text("ЭКСПОРТ")
-                        }
-                        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
-                            Text("ИМПОРТ")
-                        }
-                    }
-                }
-                item {
-                    Text("ОГРАНИЧЕНИЯ", color = YoMuted, fontSize = 9.sp)
-                    Text(
-                        "Погода требует виджет или внешний источник данных. Экран блокировки и системная шторка заменяются только системными компонентами Android.",
-                        color = YoWhite,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-}
-
-private fun categoryIcon(key: String): ImageVector =
-    when (key) {
-        "bank" -> Icons.Default.AccountBalance
-        "chat" -> Icons.Default.Chat
-        "music" -> Icons.Default.MusicNote
-        "cart" -> Icons.Default.ShoppingCart
-        "search" -> Icons.Default.Search
-        "work" -> Icons.Default.Work
-        "games" -> Icons.Default.SportsEsports
-        "tools" -> Icons.Default.Build
-        else -> Icons.Default.Folder
-    }
