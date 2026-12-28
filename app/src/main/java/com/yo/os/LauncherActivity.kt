@@ -355,25 +355,28 @@ private fun HomeCategories(
             if (level >= 0 && scale > 0) (level * 100 / scale) else -1
         }
         Row(
-            Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 2.dp),
+            Modifier.fillMaxWidth().height(76.dp)
+                .background(Color(0xE8151821), RoundedCornerShape(15.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.34f), RoundedCornerShape(15.dp))
+                .padding(start = 13.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 27.sp, letterSpacing = (-1).sp)
-            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("YO! / SYSTEM", color = YoGold, fontWeight = FontWeight.Black, fontSize = 9.sp, letterSpacing = 1.5.sp)
-                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 7.sp, letterSpacing = 0.7.sp)
+                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 34.sp, letterSpacing = (-1.5).sp)
+                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 8.sp, letterSpacing = 0.8.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BatteryStd, null, tint = if (batteryLevel in 0..15) YoOrange else YoGold, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(if (batteryLevel >= 0) "$batteryLevel%" else "—", color = YoMuted, fontSize = 8.sp)
+                    Text("  •  YO! SYSTEM", color = YoGold.copy(alpha = 0.8f), fontSize = 7.sp, letterSpacing = 0.8.sp)
+                }
             }
-            Icon(Icons.Default.BatteryStd, null, tint = if (batteryLevel in 0..15) YoOrange else YoGold, modifier = Modifier.size(13.dp))
-            Text(if (batteryLevel >= 0) "$batteryLevel%" else "—", color = YoGold, fontSize = 9.sp)
+            Box(Modifier.width(1.dp).height(48.dp).background(YoBorder))
+            WeatherModule(activity, compact = true)
             IconButton(onClick = onSettings, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Default.Settings, "Настройки", tint = YoGold, modifier = Modifier.size(18.dp))
-            }
-            TextButton(onClick = { onEdit(!editMode) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else YoGold, fontSize = 8.sp)
+                Icon(Icons.Default.Settings, "Настройки", tint = YoGold, modifier = Modifier.size(17.dp))
             }
         }
-        Spacer(Modifier.height(3.dp))
         val coreTransition = rememberInfiniteTransition(label = "energy-core")
         val corePulse by coreTransition.animateFloat(
             initialValue = 0.82f, targetValue = 1.08f,
@@ -418,12 +421,13 @@ private fun HomeCategories(
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
         Spacer(Modifier.height(5.dp))
-        WeatherModule(activity)
-        Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("MODULES", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+            TextButton(onClick = { onEdit(!editMode) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else YoGold, fontSize = 8.sp)
+            }
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1229,7 +1233,7 @@ private fun CategoryNameDialog(
 
 
 @Composable
-private fun WeatherModule(activity: LauncherActivity) {
+private fun WeatherModule(activity: LauncherActivity, compact: Boolean = false) {
     val prefs = remember { activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE) }
     var city by remember { mutableStateOf(prefs.getString("city", "") ?: "") }
     var refresh by remember { mutableIntStateOf(0) }
@@ -1287,38 +1291,67 @@ private fun WeatherModule(activity: LauncherActivity) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
-        .border(1.dp, YoPurple.copy(alpha = 0.42f), RoundedCornerShape(13.dp)).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("ATMOSPHERE / ПОГОДА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                Text(if (city.isBlank()) "ГОРОД НЕ ВЫБРАН" else city.uppercase(Locale.getDefault()),
-                    color = YoMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            IconButton(onClick = { refresh++ }, enabled = city.isNotBlank() && !loading) {
-                Icon(Icons.Default.Refresh, "Обновить погоду", tint = YoGold)
+    if (compact) {
+        Row(
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            when {
+                city.isBlank() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ПОГОДА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                    Text("ГОРОД?", color = YoMuted, fontSize = 8.sp)
+                }
+                loading -> CircularProgressIndicator(Modifier.size(19.dp), color = YoGold, strokeWidth = 2.dp)
+                result != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(weatherIcon(result!!.code, result!!.isDay), fontSize = 27.sp)
+                    Spacer(Modifier.width(5.dp))
+                    Column {
+                        Text(result!!.temperature.toInt().toString() + "°", color = YoWhite, fontSize = 23.sp, fontWeight = FontWeight.Light)
+                        Text(weatherDescription(result!!.code), color = YoGold, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(city.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ПОГОДА", color = YoGold, fontSize = 8.sp)
+                    Text("НЕТ ДАННЫХ", color = YoOrange, fontSize = 7.sp)
+                }
             }
         }
-        when {
-            city.isBlank() -> Text("Укажи город в настройках, чтобы активировать погодный модуль.", color = YoWhite, fontSize = 10.sp)
-            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = YoGold, strokeWidth = 2.dp)
-                Text("  ПОЛУЧЕНИЕ ДАННЫХ…", color = YoMuted, fontSize = 9.sp)
-            }
-            result != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(weatherIcon(result!!.code, result!!.isDay), fontSize = 31.sp)
-                Spacer(Modifier.width(10.dp))
+    } else {
+        Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
+            .border(1.dp, YoPurple.copy(alpha = 0.42f), RoundedCornerShape(13.dp)).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(result!!.temperature.toInt().toString() + "°", color = YoWhite, fontSize = 27.sp, fontWeight = FontWeight.Light)
-                    Text(weatherDescription(result!!.code), color = YoGold, fontSize = 10.sp)
+                    Text("ATMOSPHERE / ПОГОДА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                    Text(if (city.isBlank()) "ГОРОД НЕ ВЫБРАН" else city.uppercase(Locale.getDefault()),
+                        color = YoMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("ОЩУЩАЕТСЯ " + result!!.feelsLike.toInt() + "°", color = YoWhite, fontSize = 8.sp)
-                    Text("ВЛАЖНОСТЬ " + result!!.humidity + "%", color = YoMuted, fontSize = 8.sp)
-                    Text("ВЕТЕР " + result!!.wind.toInt() + " КМ/Ч", color = YoMuted, fontSize = 8.sp)
+                IconButton(onClick = { refresh++ }, enabled = city.isNotBlank() && !loading) {
+                    Icon(Icons.Default.Refresh, "Обновить погоду", tint = YoGold)
                 }
             }
-            else -> Text(error ?: "Нет данных. Проверь подключение и название города.", color = YoOrange, fontSize = 10.sp)
+            when {
+                city.isBlank() -> Text("Укажи город в настройках, чтобы активировать погодный модуль.", color = YoWhite, fontSize = 10.sp)
+                loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = YoGold, strokeWidth = 2.dp)
+                    Text("  ПОЛУЧЕНИЕ ДАННЫХ…", color = YoMuted, fontSize = 9.sp)
+                }
+                result != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(weatherIcon(result!!.code, result!!.isDay), fontSize = 31.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(result!!.temperature.toInt().toString() + "°", color = YoWhite, fontSize = 27.sp, fontWeight = FontWeight.Light)
+                        Text(weatherDescription(result!!.code), color = YoGold, fontSize = 10.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("ОЩУЩАЕТСЯ " + result!!.feelsLike.toInt() + "°", color = YoWhite, fontSize = 8.sp)
+                        Text("ВЛАЖНОСТЬ " + result!!.humidity + "%", color = YoMuted, fontSize = 8.sp)
+                        Text("ВЕТЕР " + result!!.wind.toInt() + " КМ/Ч", color = YoMuted, fontSize = 8.sp)
+                    }
+                }
+                else -> Text(error ?: "Нет данных. Проверь подключение и название города.", color = YoOrange, fontSize = 10.sp)
+            }
         }
     }
 }
