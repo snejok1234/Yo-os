@@ -467,14 +467,14 @@ private fun HomeCategories(
                     onMove = { offset ->
                         val visible = rootVisible
                         val index = visible.indexOfFirst { it.id == category.id }
-                        val target = index + offset
-                        if (target in visible.indices) {
+                        val target = (index + offset).coerceIn(0, visible.lastIndex)
+                        if (index >= 0 && target != index) {
                             val list = visible.toMutableList()
                             list.add(target, list.removeAt(index))
                             val replacements = categories.toMutableList()
                             list.forEachIndexed { order, item ->
                                 val original = replacements.indexOfFirst { it.id == item.id }
-                                replacements[original] = item.copy(order = order)
+                                if (original >= 0) replacements[original] = item.copy(order = order)
                             }
                             onCategories(replacements)
                         }
@@ -581,11 +581,11 @@ private fun CategoryCard(
                     },
                     onDragEnd = {
                         if (kotlin.math.abs(dragDelta.x) + kotlin.math.abs(dragDelta.y) > 42f) {
-                            onMove(if (kotlin.math.abs(dragDelta.x) > kotlin.math.abs(dragDelta.y)) {
-                                if (dragDelta.x > 0) 1 else -1
-                            } else {
-                                if (dragDelta.y > 0) 1 else -1
-                            })
+                            onMove(
+                                (if (kotlin.math.abs(dragDelta.x) > kotlin.math.abs(dragDelta.y)) dragDelta.x else dragDelta.y)
+                                    .let { if (it > 0f) 1 else -1 } *
+                                    (kotlin.math.max(1, (kotlin.math.max(kotlin.math.abs(dragDelta.x), kotlin.math.abs(dragDelta.y)) / (if (category.size > 1) 158f else 132f).dp.toPx()).toInt()))
+                            )
                         }
                         dragOffset = Offset.Zero
                         dragDelta = Offset.Zero
@@ -1154,7 +1154,8 @@ private fun CategoryContents(
                                         if (kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y) > 35f) {
                                             val siblings = children.toMutableList()
                                             val from = siblings.indexOfFirst { it.id == child.id }
-                                            val step = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) if (delta.x > 0) 1 else -1 else if (delta.y > 0) 1 else -1
+                                            val primary = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) delta.x else delta.y
+                                            val step = (kotlin.math.max(1, (kotlin.math.max(kotlin.math.abs(delta.x), kotlin.math.abs(delta.y)) / 114f).toInt())) * if (primary > 0) 1 else -1
                                             val to = (from + step).coerceIn(siblings.indices)
                                             if (from != to) {
                                                 val moved = siblings.removeAt(from); siblings.add(to, moved)
@@ -1197,8 +1198,12 @@ private fun CategoryContents(
                     Column(
                         Modifier.fillMaxWidth().height(100.dp)
                             .graphicsLayer { translationX = offset.x; translationY = offset.y; scaleX = if (offset != Offset.Zero) 1.04f else 1f; scaleY = if (offset != Offset.Zero) 1.04f else 1f }
-                            .background(Color(0xFF141319), RoundedCornerShape(13.dp))
-                            .border(1.dp, categoryColor.copy(alpha = if (arrangeMode) 0.82f else 0.30f), RoundedCornerShape(13.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(Color(0xFF24212B), Color(0xFF111117), Color(0xFF0C0D12))
+                                ), RoundedCornerShape(16.dp)
+                            )
+                            .border(1.dp, categoryColor.copy(alpha = if (arrangeMode) 0.95f else 0.52f), RoundedCornerShape(16.dp))
                             .pointerInput(app.packageName, arrangeMode) {
                                 if (arrangeMode) detectDragGesturesAfterLongPress(
                                     onDragStart = { delta = Offset.Zero; offset = Offset.Zero },
@@ -1207,7 +1212,8 @@ private fun CategoryContents(
                                         if (kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y) > 35f) {
                                             val ordered = categoryApps.toMutableList()
                                             val from = ordered.indexOfFirst { it.packageName == app.packageName }
-                                            val step = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) if (delta.x > 0) 1 else -1 else if (delta.y > 0) 1 else -1
+                                            val primary = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) delta.x else delta.y
+                                            val step = (kotlin.math.max(1, (kotlin.math.max(kotlin.math.abs(delta.x), kotlin.math.abs(delta.y)) / 110f).toInt())) * if (primary > 0) 1 else -1
                                             val to = (from + step).coerceIn(ordered.indices)
                                             if (from != to) {
                                                 val moved = ordered.removeAt(from); ordered.add(to, moved)
@@ -1221,14 +1227,25 @@ private fun CategoryContents(
                                 )
                             }
                             .clickable(enabled = !arrangeMode) { activity.launchApp(app.packageName) }
-                            .padding(9.dp),
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        AndroidAppIcon(app, 42.dp)
-                        Spacer(Modifier.height(7.dp))
-                        Text(app.label, color = YoWhite, fontSize = 9.sp, textAlign = TextAlign.Center,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Box(
+                            Modifier.size(56.dp)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(
+                                        listOf(categoryColor.copy(alpha = 0.28f), categoryColor.copy(alpha = 0.07f), Color.Transparent)
+                                    ), CircleShape
+                                )
+                                .border(1.dp, categoryColor.copy(alpha = 0.30f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { AndroidAppIcon(app, 39.dp) }
+                        Spacer(Modifier.height(8.dp))
+                        Text(app.label, color = YoWhite, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("APPLICATION", color = categoryColor.copy(alpha = 0.78f), fontSize = 6.sp,
+                            letterSpacing = 1.1.sp, maxLines = 1)
                     }
                 }
             }
