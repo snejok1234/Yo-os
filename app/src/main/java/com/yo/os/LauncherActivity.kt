@@ -539,10 +539,11 @@ private fun SearchScreen(activity: LauncherActivity, apps: List<Launchable>) {
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("ПОИСК", color = YoPurple, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("SYSTEM / SEARCH", color = YoGold, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(12.dp))
+            Modifier.fillMaxWidth().background(Color(0xFF17151A), RoundedCornerShape(10.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -862,10 +863,11 @@ private fun CategoryContents(
             }
         }
         if (children.isNotEmpty()) {
-            item { Text("ПОДКАТЕГОРИИ", color = YoMuted, fontSize = 9.sp) }
+            item { Text("SYSTEM MODULES  /  ПОДКАТЕГОРИИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.3.sp) }
             items(children, key = { "child-${it.id}" }) { child ->
                 Row(
-                    Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().background(Color(0xFF141319), RoundedCornerShape(10.dp))
+                        .border(1.dp, YoGold.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
                         .clickable { onOpenCategory(child.id) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -876,10 +878,11 @@ private fun CategoryContents(
             }
         }
         if (categoryApps.isNotEmpty()) {
-            item { Text("ПРИЛОЖЕНИЯ", color = YoMuted, fontSize = 9.sp) }
+            item { Text("INSTALLED APPS  /  ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.3.sp) }
             items(categoryApps, key = { "app-${it.packageName}" }) { app ->
                 Row(
-                    Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().background(Color(0xFF141319), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(category.color).copy(alpha = 0.20f), RoundedCornerShape(10.dp))
                         .clickable { activity.launchApp(app.packageName) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -971,11 +974,11 @@ private fun SettingsScreen(
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoOrange) }
-                        Text("НАСТРОЙКИ YO!", color = accent, fontWeight = FontWeight.Black)
+                        Text("SYSTEM CONFIGURATION", color = YoGold, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                     }
                 }
                 item {
-                    Text("АКЦЕНТ", color = YoMuted, fontSize = 9.sp)
+                    Text("ENERGY COLOR / АКЦЕНТ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(YoPurple.value.toInt(), YoOrange.value.toInt(), 0xFF22D3EE.toInt(),
@@ -989,7 +992,7 @@ private fun SettingsScreen(
                     }
                 }
                 item {
-                    Text("СЕТКА", color = YoMuted, fontSize = 9.sp)
+                    Text("LAYOUT GRID / СЕТКА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (2..4).forEach { count ->
@@ -998,7 +1001,7 @@ private fun SettingsScreen(
                     }
                 }
                 item {
-                    Text("РЕЗЕРВНАЯ КОПИЯ", color = YoMuted, fontSize = 9.sp)
+                    Text("DATA CORE / РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { exportLauncher.launch("yo-os-categories.json") }) {
@@ -1010,7 +1013,7 @@ private fun SettingsScreen(
                     }
                 }
                 item {
-                    Text("ОГРАНИЧЕНИЯ", color = YoMuted, fontSize = 9.sp)
+                    Text("ANDROID LIMITATIONS / ОГРАНИЧЕНИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Text(
                         "Погода требует виджет или внешний источник данных. Экран блокировки и системная шторка заменяются только системными компонентами Android.",
                         color = YoWhite,
