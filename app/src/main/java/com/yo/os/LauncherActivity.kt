@@ -179,6 +179,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             },
                             onCategoriesScreen = { screen = Screen.Categories },
                             onSettings = { screen = Screen.Settings },
+                            onOpenAppLibrary = { screen = Screen.AppLibrary },
                             onOpenCategory = {
                                 selectedCategoryId = it
                                 screen = Screen.CategoryContents
@@ -319,6 +320,7 @@ private fun HomeCategories(
     onAddPage: () -> Unit,
     onCategoriesScreen: () -> Unit,
     onSettings: () -> Unit,
+    onOpenAppLibrary: () -> Unit,
     onOpenCategory: (String) -> Unit
 ) {
     val rootVisible = categories.filter {
@@ -407,6 +409,12 @@ private fun HomeCategories(
             Text("✦", color = YoGold.copy(alpha = 0.85f), fontSize = 22.sp)
         }
         Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudQuickAction("ПРИЛОЖЕНИЯ", Icons.Default.Apps, Modifier.weight(1f), onOpenAppLibrary)
+            HudQuickAction("МОДУЛИ", Icons.Default.Category, Modifier.weight(1f), onCategoriesScreen)
+            HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
+        }
+        Spacer(Modifier.height(9.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -475,6 +483,29 @@ private fun HomeCategories(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HudQuickAction(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier.height(39.dp)
+            .background(Color(0xFF17151A), RoundedCornerShape(10.dp))
+            .border(1.dp, YoGold.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = YoGold, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = YoWhite, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 0.35.sp, maxLines = 1)
     }
 }
 
