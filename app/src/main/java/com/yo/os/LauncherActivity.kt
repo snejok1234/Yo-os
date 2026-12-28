@@ -24,7 +24,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -555,22 +555,41 @@ private fun CategoryCard(
     onResize: (Int) -> Unit,
     onPageMove: (Int) -> Unit
 ) {
-    var dragDelta by remember(category.id) { mutableFloatStateOf(0f) }
+    var dragOffset by remember(category.id) { mutableStateOf(Offset.Zero) }
+    var dragDelta by remember(category.id) { mutableStateOf(Offset.Zero) }
     val categoryColor = Color(category.color)
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth()
             .height(if (category.size > 1) 158.dp else 132.dp)
+            .graphicsLayer {
+                translationX = dragOffset.x
+                translationY = dragOffset.y
+                scaleX = if (dragOffset != Offset.Zero) 1.035f else 1f
+                scaleY = if (dragOffset != Offset.Zero) 1.035f else 1f
+            }
             .background(Color(0xFF111117).copy(alpha = 0.97f), shape)
             .border(1.dp, categoryColor.copy(alpha = if (editMode) 0.9f else 0.48f), shape)
             .pointerInput(category.id, editMode) {
-                if (editMode) detectHorizontalDragGestures(
-                    onDragStart = { dragDelta = 0f },
-                    onHorizontalDrag = { _, dragAmount -> dragDelta += dragAmount },
+                if (editMode) detectDragGesturesAfterLongPress(
+                    onDragStart = { dragDelta = Offset.Zero; dragOffset = Offset.Zero },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragDelta += amount
+                        dragOffset += amount
+                    },
                     onDragEnd = {
-                        if (dragDelta > 80) onMove(1)
-                        if (dragDelta < -80) onMove(-1)
-                    }
+                        if (kotlin.math.abs(dragDelta.x) + kotlin.math.abs(dragDelta.y) > 42f) {
+                            onMove(if (kotlin.math.abs(dragDelta.x) > kotlin.math.abs(dragDelta.y)) {
+                                if (dragDelta.x > 0) 1 else -1
+                            } else {
+                                if (dragDelta.y > 0) 1 else -1
+                            })
+                        }
+                        dragOffset = Offset.Zero
+                        dragDelta = Offset.Zero
+                    },
+                    onDragCancel = { dragOffset = Offset.Zero; dragDelta = Offset.Zero }
                 )
             }
             .clickable(enabled = !editMode) { onOpenCategory(category.id) }
@@ -1071,90 +1090,150 @@ private fun CategoryContents(
 ) {
     var showAppManager by remember(category.id) { mutableStateOf(false) }
     var appQuery by remember(category.id) { mutableStateOf("") }
+    var arrangeMode by remember(category.id) { mutableStateOf(false) }
     val children = categories.filter { it.parentId == category.id && !it.hidden }.sortedBy { it.order }
     val categoryApps = apps.filter { it.packageName in category.appPackages }
+        .sortedBy { category.appPackages.indexOf(it.packageName).let { index -> if (index < 0) Int.MAX_VALUE else index } }
     val categoryColor = Color(category.color)
 
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
-                Spacer(Modifier.width(5.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("YO! / MODULE DIRECTORY", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.6.sp)
-                    Text(category.name.uppercase(Locale.getDefault()), color = YoWhite,
-                        fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 1.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                CategoryEmblem(categoryVisualKey(category), categoryColor, Modifier.size(42.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
+            Spacer(Modifier.width(5.dp))
+            Column(Modifier.weight(1f)) {
+                Text("YO! / MODULE DIRECTORY", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.6.sp)
+                Text(category.name.uppercase(Locale.getDefault()), color = YoWhite,
+                    fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 1.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(7.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("СОДЕРЖИМОЕ СЕКТОРА", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp,
-                    modifier = Modifier.weight(1f))
-                TextButton(onClick = { showAppManager = true }) {
-                    Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("УПРАВЛЯТЬ", color = YoGold, fontSize = 9.sp)
-                }
+            CategoryEmblem(categoryVisualKey(category), categoryColor, Modifier.size(42.dp))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (arrangeMode) "УДЕРЖИВАЙ И ПЕРЕТАСКИВАЙ" else "СОДЕРЖИМОЕ СЕКТОРА",
+                color = if (arrangeMode) YoOrange else YoMuted, fontSize = 8.sp, letterSpacing = 0.8.sp,
+                modifier = Modifier.weight(1f))
+            TextButton(onClick = { arrangeMode = !arrangeMode }) {
+                Icon(if (arrangeMode) Icons.Default.Check else Icons.Default.DragIndicator, null,
+                    tint = if (arrangeMode) YoOrange else YoGold, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (arrangeMode) "ГОТОВО" else "ПОРЯДОК", color = if (arrangeMode) YoOrange else YoGold, fontSize = 9.sp)
             }
+            TextButton(onClick = { showAppManager = true }) {
+                Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("УПРАВЛЯТЬ", color = YoGold, fontSize = 9.sp)
+            }
+        }
 
-        }
-        if (children.isNotEmpty()) {
-            item {
-                Text("SYSTEM MODULES  /  ПОДКАТЕГОРИИ", color = YoGold, fontSize = 9.sp,
-                    letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-            }
-            items(children, key = { "child-${it.id}" }) { child ->
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF141319), RoundedCornerShape(11.dp))
-                        .border(1.dp, Color(child.color).copy(alpha = 0.34f), RoundedCornerShape(11.dp))
-                        .clickable { onOpenCategory(child.id) }.padding(horizontal = 12.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(34.dp).background(Color(child.color).copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center) {
-                        Icon(categoryIcon(child.iconKey), child.name, tint = Color(child.color))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+        ) {
+            if (children.isNotEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Text("SYSTEM MODULES  /  ПОДКАТЕГОРИИ", color = YoGold, fontSize = 9.sp,
+                        letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                }
+                items(children, key = { "child-${it.id}" }) { child ->
+                    var offset by remember(child.id) { mutableStateOf(Offset.Zero) }
+                    var delta by remember(child.id) { mutableStateOf(Offset.Zero) }
+                    Column(
+                        Modifier.fillMaxWidth().height(104.dp)
+                            .graphicsLayer { translationX = offset.x; translationY = offset.y; scaleX = if (offset != Offset.Zero) 1.04f else 1f; scaleY = if (offset != Offset.Zero) 1.04f else 1f }
+                            .background(Color(0xFF141319), RoundedCornerShape(13.dp))
+                            .border(1.dp, Color(child.color).copy(alpha = if (arrangeMode) 0.85f else 0.34f), RoundedCornerShape(13.dp))
+                            .pointerInput(child.id, arrangeMode) {
+                                if (arrangeMode) detectDragGesturesAfterLongPress(
+                                    onDragStart = { delta = Offset.Zero; offset = Offset.Zero },
+                                    onDrag = { change, amount -> change.consume(); delta += amount; offset += amount },
+                                    onDragEnd = {
+                                        if (kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y) > 35f) {
+                                            val siblings = children.toMutableList()
+                                            val from = siblings.indexOfFirst { it.id == child.id }
+                                            val step = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) if (delta.x > 0) 1 else -1 else if (delta.y > 0) 1 else -1
+                                            val to = (from + step).coerceIn(siblings.indices)
+                                            if (from != to) {
+                                                val moved = siblings.removeAt(from); siblings.add(to, moved)
+                                                val updated = categories.toMutableList()
+                                                siblings.forEachIndexed { index, item ->
+                                                    val pos = updated.indexOfFirst { it.id == item.id }
+                                                    updated[pos] = item.copy(order = index)
+                                                }
+                                                onCategories(updated)
+                                            }
+                                        }
+                                        offset = Offset.Zero; delta = Offset.Zero
+                                    },
+                                    onDragCancel = { offset = Offset.Zero; delta = Offset.Zero }
+                                )
+                            }
+                            .clickable(enabled = !arrangeMode) { onOpenCategory(child.id) }
+                            .padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(Modifier.size(42.dp).background(Color(child.color).copy(alpha = 0.12f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                            Icon(categoryIcon(child.iconKey), child.name, tint = Color(child.color), modifier = Modifier.size(23.dp))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(child.name, color = YoWhite, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                        Text(child.name, color = YoWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("OPEN SUBMODULE", color = YoMuted, fontSize = 7.sp, letterSpacing = 1.sp)
-                    }
-                    Icon(Icons.Default.ChevronRight, "Открыть", tint = YoGold)
                 }
             }
-        }
-        if (categoryApps.isNotEmpty()) {
-            item {
-                Text("APPLICATIONS  /  ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 9.sp,
-                    letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 5.dp))
-            }
-            items(categoryApps, key = { "app-${it.packageName}" }) { app ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(Color(0xFF141319), RoundedCornerShape(11.dp))
-                        .border(1.dp, categoryColor.copy(alpha = 0.22f), RoundedCornerShape(11.dp))
-                        .clickable { activity.launchApp(app.packageName) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AndroidAppIcon(app, 38.dp)
-                    Text(app.label, color = YoWhite, fontSize = 12.sp,
-                        modifier = Modifier.weight(1f).padding(start = 11.dp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.Default.OpenInNew, "Открыть", tint = YoGold, modifier = Modifier.size(17.dp))
+            if (categoryApps.isNotEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Text("APPLICATIONS  /  ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 9.sp,
+                        letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 5.dp))
+                }
+                items(categoryApps, key = { "app-${it.packageName}" }) { app ->
+                    var offset by remember(app.packageName) { mutableStateOf(Offset.Zero) }
+                    var delta by remember(app.packageName) { mutableStateOf(Offset.Zero) }
+                    Column(
+                        Modifier.fillMaxWidth().height(100.dp)
+                            .graphicsLayer { translationX = offset.x; translationY = offset.y; scaleX = if (offset != Offset.Zero) 1.04f else 1f; scaleY = if (offset != Offset.Zero) 1.04f else 1f }
+                            .background(Color(0xFF141319), RoundedCornerShape(13.dp))
+                            .border(1.dp, categoryColor.copy(alpha = if (arrangeMode) 0.82f else 0.30f), RoundedCornerShape(13.dp))
+                            .pointerInput(app.packageName, arrangeMode) {
+                                if (arrangeMode) detectDragGesturesAfterLongPress(
+                                    onDragStart = { delta = Offset.Zero; offset = Offset.Zero },
+                                    onDrag = { change, amount -> change.consume(); delta += amount; offset += amount },
+                                    onDragEnd = {
+                                        if (kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y) > 35f) {
+                                            val ordered = categoryApps.toMutableList()
+                                            val from = ordered.indexOfFirst { it.packageName == app.packageName }
+                                            val step = if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) if (delta.x > 0) 1 else -1 else if (delta.y > 0) 1 else -1
+                                            val to = (from + step).coerceIn(ordered.indices)
+                                            if (from != to) {
+                                                val moved = ordered.removeAt(from); ordered.add(to, moved)
+                                                val packageOrder = ordered.map { it.packageName }.toSet()
+                                                onCategories(categories.map { if (it.id == category.id) it.copy(appPackages = packageOrder) else it })
+                                            }
+                                        }
+                                        offset = Offset.Zero; delta = Offset.Zero
+                                    },
+                                    onDragCancel = { offset = Offset.Zero; delta = Offset.Zero }
+                                )
+                            }
+                            .clickable(enabled = !arrangeMode) { activity.launchApp(app.packageName) }
+                            .padding(9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        AndroidAppIcon(app, 42.dp)
+                        Spacer(Modifier.height(7.dp))
+                        Text(app.label, color = YoWhite, fontSize = 9.sp, textAlign = TextAlign.Center,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-        }
-        if (children.isEmpty() && categoryApps.isEmpty()) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (children.isEmpty() && categoryApps.isEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.FolderOpen, null, tint = YoMuted, modifier = Modifier.size(36.dp))
                         Spacer(Modifier.height(9.dp))
                         Text("СЕКТОР ПУСТ", color = YoWhite, fontSize = 11.sp, letterSpacing = 1.2.sp)
@@ -1165,6 +1244,7 @@ private fun CategoryContents(
             }
         }
     }
+
     if (showAppManager) {
         AlertDialog(
             onDismissRequest = { showAppManager = false },
