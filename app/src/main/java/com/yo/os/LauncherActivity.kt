@@ -345,9 +345,19 @@ private fun HomeCategories(
                 Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("✦  ENERGY ACTIVE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
+                val batteryIntent = remember { activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+                val batteryLevel = remember(batteryIntent) {
+                    val level = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                    if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BatteryStd, null, tint = if (batteryLevel in 0..15) YoOrange else YoGold, modifier = Modifier.size(13.dp))
+                    Text(if (batteryLevel >= 0) " $batteryLevel%  •  ENERGY ACTIVE" else " ✦  ENERGY ACTIVE",
+                        color = YoGold, fontSize = 9.sp, letterSpacing = 0.6.sp)
+                }
                 Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "SYSTEM ONLINE", color = if (editMode) YoOrange else YoMuted, fontSize = 9.sp)
-                Text("YO! OS  /  BUILD 1.4", color = YoGold.copy(alpha = 0.92f), fontSize = 8.sp, letterSpacing = 1.1.sp)
+                Text("YO! OS  /  HUD", color = YoGold.copy(alpha = 0.92f), fontSize = 8.sp, letterSpacing = 1.1.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Default.Settings, "Настройки", tint = YoGold)
@@ -507,7 +517,7 @@ private fun CategoryCard(
     var dragDelta by remember(category.id) { mutableFloatStateOf(0f) }
     val categoryColor = Color(category.color)
     val shape = RoundedCornerShape(16.dp)
-    Box(
+    Column(
         Modifier.fillMaxWidth()
             .height(if (category.size > 1) 158.dp else 132.dp)
             .background(Color(0xFF111117).copy(alpha = 0.97f), shape)
@@ -522,10 +532,24 @@ private fun CategoryCard(
                     }
                 )
             }
-            .clickable(enabled = !editMode) { onOpenCategory(category.id) },
-        contentAlignment = Alignment.Center
+            .clickable(enabled = !editMode) { onOpenCategory(category.id) }
+            .padding(5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CategoryEmblem(category.iconKey, categoryColor, Modifier.fillMaxSize())
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CategoryEmblem(category.iconKey, categoryColor, Modifier.fillMaxSize())
+        }
+        Text(
+            category.name.uppercase(Locale.getDefault()),
+            color = YoWhite,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 2.dp),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
