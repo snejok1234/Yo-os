@@ -187,7 +187,9 @@ class MainActivity : ComponentActivity() {
 data class Launchable(
     val label: String,
     val packageName: String,
-    val icon: Drawable
+    val icon: Drawable,
+    val isSystem: Boolean = false,
+    val canLaunch: Boolean = true
 )
 
 @Composable
