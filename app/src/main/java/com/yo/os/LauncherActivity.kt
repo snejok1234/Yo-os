@@ -341,6 +341,7 @@ private fun HomeCategories(
             Column(horizontalAlignment = Alignment.End) {
                 Text("✦  ENERGY ACTIVE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.sp)
                 Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "SYSTEM ONLINE", color = if (editMode) YoOrange else YoMuted, fontSize = 9.sp)
+                Text("YO! OS  /  BUILD 1.4", color = YoGold.copy(alpha = 0.92f), fontSize = 8.sp, letterSpacing = 1.1.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Default.Settings, "Настройки", tint = YoGold)
@@ -350,6 +351,26 @@ private fun HomeCategories(
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .background(Color(0xFF21170F), RoundedCornerShape(9.dp))
+                .border(1.dp, YoOrange.copy(alpha = 0.58f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(18.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(YoGold.copy(alpha = 0.22f), radius = 8f, center = center)
+                drawCircle(YoGold, radius = 3f, center = center)
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text("СИСТЕМА ОБНОВЛЕНА", color = YoGold, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp)
+                Text("Новый интерфейс активен  •  BUILD 1.4", color = YoWhite.copy(alpha = 0.78f), fontSize = 8.sp)
+            }
+            Text("1.4", color = YoOrange, fontSize = 13.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.height(8.dp))
         val coreTransition = rememberInfiniteTransition(label = "energy-core")
