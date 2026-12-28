@@ -74,25 +74,29 @@ class LauncherActivity : ComponentActivity() {
         } ?: Toast.makeText(this, "Приложение недоступно", Toast.LENGTH_SHORT).show()
     }
 
-    fun loadApps(): List<Launchable> =
-        packageManager.getInstalledApplications(PackageManager.MATCH_ALL)
+    fun loadApps(): List<Launchable> {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launcherIntent, 0)
             .asSequence()
-            .filter { it.packageName != packageName }
-            .distinctBy { it.packageName }
-            .mapNotNull { info ->
+            .filter { it.activityInfo != null }
+            .distinctBy { it.activityInfo.packageName }
+            .mapNotNull { resolve ->
                 try {
-                    val launchIntent = packageManager.getLaunchIntentForPackage(info.packageName)
+                    val info = resolve.activityInfo.applicationInfo
+                    val appPackage = resolve.activityInfo.packageName
+                    if (appPackage == packageName) return@mapNotNull null
                     Launchable(
-                        label = info.loadLabel(packageManager).toString().ifBlank { info.packageName },
-                        packageName = info.packageName,
-                        icon = info.loadIcon(packageManager),
+                        label = resolve.loadLabel(packageManager).toString().ifBlank { appPackage },
+                        packageName = appPackage,
+                        icon = resolve.loadIcon(packageManager),
                         isSystem = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
-                        canLaunch = launchIntent != null
+                        canLaunch = true
                     )
                 } catch (_: Exception) { null }
             }
             .sortedWith(compareBy<Launchable> { it.label.lowercase(Locale.getDefault()) }.thenBy { it.packageName })
             .toList()
+    }
 
     fun openBrowser(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
