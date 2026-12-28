@@ -506,12 +506,12 @@ private fun CategoryCard(
 ) {
     var dragDelta by remember(category.id) { mutableFloatStateOf(0f) }
     val categoryColor = Color(category.color)
-    val shape = RoundedCornerShape(14.dp)
-    Column(
+    val shape = RoundedCornerShape(16.dp)
+    Box(
         Modifier.fillMaxWidth()
             .height(if (category.size > 1) 158.dp else 132.dp)
             .background(Color(0xFF111117).copy(alpha = 0.97f), shape)
-            .border(1.dp, categoryColor.copy(alpha = if (editMode) 0.82f else 0.42f), shape)
+            .border(1.dp, categoryColor.copy(alpha = if (editMode) 0.9f else 0.48f), shape)
             .pointerInput(category.id, editMode) {
                 if (editMode) detectHorizontalDragGestures(
                     onDragStart = { dragDelta = 0f },
@@ -522,40 +522,10 @@ private fun CategoryCard(
                     }
                 )
             }
-            .clickable(enabled = !editMode) { onOpenCategory(category.id) }
-            .padding(9.dp)
+            .clickable(enabled = !editMode) { onOpenCategory(category.id) },
+        contentAlignment = Alignment.Center
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(31.dp).background(categoryColor.copy(alpha = 0.13f), RoundedCornerShape(9.dp))
-                    .border(1.dp, categoryColor.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                CategoryEmblem(category.iconKey, categoryColor, Modifier.size(28.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(category.name.uppercase(Locale.getDefault()), color = YoWhite,
-                    fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.65.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (children.isNotEmpty()) "MODULE  •  ${children.size} SUB" else "SYSTEM MODULE",
-                    color = YoMuted, fontSize = 7.sp, letterSpacing = 0.65.sp)
-            }
-            if (category.pinned) {
-                Icon(Icons.Default.Star, "Закреплено", tint = YoGold, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(apps.size.toString().padStart(2, '0'), color = YoGold,
-                fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.FolderOpen, null, tint = categoryColor.copy(alpha = 0.75f), modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("ОТКРЫТЬ КАТЕГОРИЮ", color = YoMuted, fontSize = 7.sp, letterSpacing = 0.8.sp)
-            Spacer(Modifier.weight(1f))
-            Text("${apps.size.toString().padStart(2, '0')} APPS", color = YoGold, fontSize = 8.sp)
-        }
+        CategoryEmblem(category.iconKey, categoryColor, Modifier.fillMaxSize())
     }
 }
 
@@ -996,20 +966,7 @@ private fun CategoryContents(
                     Text("УПРАВЛЯТЬ", color = YoGold, fontSize = 9.sp)
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().background(Color(0xFF151319), RoundedCornerShape(10.dp))
-                    .border(1.dp, categoryColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("MODULE CONTENT", color = YoGold, fontSize = 8.sp, letterSpacing = 1.4.sp)
-                    Text("Содержимое сектора", color = YoWhite, fontSize = 12.sp)
-                }
-                Text(categoryApps.size.toString().padStart(2, '0'), color = YoGold,
-                    fontSize = 22.sp, fontWeight = FontWeight.Light)
-                Text(" APPS", color = YoMuted, fontSize = 8.sp)
-            }
+
         }
         if (children.isNotEmpty()) {
             item {
@@ -1035,15 +992,38 @@ private fun CategoryContents(
                 }
             }
         }
-        if (children.isEmpty()) {
+        if (categoryApps.isNotEmpty()) {
+            item {
+                Text("APPLICATIONS  /  ПРИЛОЖЕНИЯ", color = YoGold, fontSize = 9.sp,
+                    letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 5.dp))
+            }
+            items(categoryApps, key = { "app-${it.packageName}" }) { app ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(Color(0xFF141319), RoundedCornerShape(11.dp))
+                        .border(1.dp, categoryColor.copy(alpha = 0.22f), RoundedCornerShape(11.dp))
+                        .clickable { activity.launchApp(app.packageName) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AndroidAppIcon(app, 38.dp)
+                    Text(app.label, color = YoWhite, fontSize = 12.sp,
+                        modifier = Modifier.weight(1f).padding(start = 11.dp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.OpenInNew, "Открыть", tint = YoGold, modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+        if (children.isEmpty() && categoryApps.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.FolderOpen, null, tint = YoMuted, modifier = Modifier.size(36.dp))
                         Spacer(Modifier.height(9.dp))
                         Text("СЕКТОР ПУСТ", color = YoWhite, fontSize = 11.sp, letterSpacing = 1.2.sp)
-                        Text("Приложения запускаются из общего списка. Здесь можно создавать подкатегории.", color = YoMuted,
-                            fontSize = 9.sp)
+                        Text("Добавь приложения через «УПРАВЛЯТЬ» или создай подкатегорию.",
+                            color = YoMuted, fontSize = 9.sp, textAlign = TextAlign.Center)
                     }
                 }
             }
