@@ -247,7 +247,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                     FloatingActionButton(
                         onClick = { screen = Screen.Search },
                         modifier = Modifier.align(Alignment.End).padding(end = 20.dp, bottom = 22.dp),
-                        containerColor = Color(accentArgb),
+                        containerColor = YoGold,
                         contentColor = YoInk,
                         shape = CircleShape
                     ) {
@@ -331,11 +331,11 @@ private fun HomeCategories(
     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now.longValue))
     val date = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now.longValue))
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("YO! / SYSTEM", color = YoGold, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 2.6.sp)
-                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 42.sp, letterSpacing = (-1).sp)
+                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 36.sp, letterSpacing = (-1).sp)
                 Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -352,27 +352,7 @@ private fun HomeCategories(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth()
-                .background(Color(0xFF21170F), RoundedCornerShape(9.dp))
-                .border(1.dp, YoOrange.copy(alpha = 0.58f), RoundedCornerShape(9.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(YoGold.copy(alpha = 0.22f), radius = 8f, center = center)
-                drawCircle(YoGold, radius = 3f, center = center)
-            }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text("СИСТЕМА ОБНОВЛЕНА", color = YoGold, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp)
-                Text("Новый интерфейс активен  •  BUILD 1.4", color = YoWhite.copy(alpha = 0.78f), fontSize = 8.sp)
-            }
-            Text("1.4", color = YoOrange, fontSize = 13.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(5.dp))
         val coreTransition = rememberInfiniteTransition(label = "energy-core")
         val corePulse by coreTransition.animateFloat(
             initialValue = 0.82f, targetValue = 1.08f,
@@ -380,13 +360,13 @@ private fun HomeCategories(
             label = "core-pulse"
         )
         Row(
-            Modifier.fillMaxWidth().height(104.dp)
+            Modifier.fillMaxWidth().height(84.dp)
                 .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(Modifier.size(82.dp)) {
+            Canvas(Modifier.size(66.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * 0.36f
                 drawCircle(YoOrange.copy(alpha = 0.08f), radius = radius * 1.8f * corePulse, center = c)
@@ -401,16 +381,16 @@ private fun HomeCategories(
                     drawLine(YoGold.copy(alpha = 0.65f), Offset(c.x + kotlin.math.cos(angle) * inner, c.y + kotlin.math.sin(angle) * inner), Offset(c.x + kotlin.math.cos(angle) * outer, c.y + kotlin.math.sin(angle) * outer), 1.2f)
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("ENERGY CORE", color = YoGold, fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
-                Text("Ядро Искры", color = YoWhite, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text("СИСТЕМА АКТИВНА  •  ЭНЕРГИЯ СТАБИЛЬНА", color = YoMuted, fontSize = 7.sp, letterSpacing = 0.5.sp)
+                Text("Ядро Искры", color = YoWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("СИСТЕМА АКТИВНА  •  ЭНЕРГИЯ СТАБИЛЬНА", color = YoMuted, fontSize = 6.sp, letterSpacing = 0.35.sp)
             }
             Text("✦", color = YoGold.copy(alpha = 0.85f), fontSize = 22.sp)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -434,8 +414,8 @@ private fun HomeCategories(
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(
                 rootVisible,
@@ -500,7 +480,7 @@ private fun CategoryCard(
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier.fillMaxWidth()
-            .height(if (category.size > 1) 184.dp else 154.dp)
+            .height(if (category.size > 1) 158.dp else 132.dp)
             .background(Color(0xFF111117).copy(alpha = 0.97f), shape)
             .border(1.dp, categoryColor.copy(alpha = if (editMode) 0.82f else 0.42f), shape)
             .pointerInput(category.id, editMode) {
@@ -514,7 +494,7 @@ private fun CategoryCard(
                 )
             }
             .clickable(enabled = !editMode) { onOpenCategory(category.id) }
-            .padding(10.dp)
+            .padding(9.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -546,15 +526,15 @@ private fun CategoryCard(
                 listOf(categoryColor.copy(alpha = 0.55f), YoBorder.copy(alpha = 0.35f), Color.Transparent)
             )
         ))
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(6.dp))
         if (apps.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.height(49.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.height(34.dp)) {
                 apps.take(5).forEach { app ->
                     Column(
-                        Modifier.width(40.dp).clickable { activity.launchApp(app.packageName) },
+                        Modifier.width(38.dp).clickable { activity.launchApp(app.packageName) },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AndroidAppIcon(app, 29.dp)
+                        AndroidAppIcon(app, 25.dp)
                         Spacer(Modifier.height(3.dp))
                         Text(app.label, color = YoWhite.copy(alpha = 0.88f), fontSize = 7.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
