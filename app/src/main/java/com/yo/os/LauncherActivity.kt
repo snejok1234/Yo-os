@@ -1,3 +1,4 @@
+// YO! OS 2.1 compact HUD layout
 package com.yo.os
 
 import android.content.Context
