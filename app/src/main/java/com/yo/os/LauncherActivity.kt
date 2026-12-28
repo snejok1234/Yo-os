@@ -347,37 +347,32 @@ private fun HomeCategories(
     val date = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now.longValue))
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val batteryIntent = remember { activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+        val batteryLevel = remember(batteryIntent) {
+            val level = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+        }
+        Row(
+            Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 27.sp, letterSpacing = (-1).sp)
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("YO! / SYSTEM", color = YoGold, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 2.6.sp)
-                Text(time, color = YoWhite, fontWeight = FontWeight.Light, fontSize = 36.sp, letterSpacing = (-1).sp)
-                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("YO! / SYSTEM", color = YoGold, fontWeight = FontWeight.Black, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Text(date.uppercase(Locale.getDefault()), color = YoMuted, fontSize = 7.sp, letterSpacing = 0.7.sp)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                val batteryIntent = remember { activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
-                val batteryLevel = remember(batteryIntent) {
-                    val level = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                    val scale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
-                    if (level >= 0 && scale > 0) (level * 100 / scale) else -1
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.BatteryStd, null, tint = if (batteryLevel in 0..15) YoOrange else YoGold, modifier = Modifier.size(13.dp))
-                    Text(if (batteryLevel >= 0) " $batteryLevel%  •  ENERGY ACTIVE" else " ✦  ENERGY ACTIVE",
-                        color = YoGold, fontSize = 9.sp, letterSpacing = 0.6.sp)
-                }
-                Text(if (editMode) "РЕДАКТИРОВАНИЕ" else "SYSTEM ONLINE", color = if (editMode) YoOrange else YoMuted, fontSize = 9.sp)
-                Text("YO! OS  /  HUD", color = YoGold.copy(alpha = 0.92f), fontSize = 8.sp, letterSpacing = 1.1.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, "Настройки", tint = YoGold)
-                    }
-                    TextButton(onClick = { onEdit(!editMode) }) {
-                        Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else YoGold)
-                    }
-                }
+            Icon(Icons.Default.BatteryStd, null, tint = if (batteryLevel in 0..15) YoOrange else YoGold, modifier = Modifier.size(13.dp))
+            Text(if (batteryLevel >= 0) "$batteryLevel%" else "—", color = YoGold, fontSize = 9.sp)
+            IconButton(onClick = onSettings, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Settings, "Настройки", tint = YoGold, modifier = Modifier.size(18.dp))
+            }
+            TextButton(onClick = { onEdit(!editMode) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                Text(if (editMode) "ГОТОВО" else "ИЗМЕНИТЬ", color = if (editMode) YoOrange else YoGold, fontSize = 8.sp)
             }
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(3.dp))
         val coreTransition = rememberInfiniteTransition(label = "energy-core")
         val corePulse by coreTransition.animateFloat(
             initialValue = 0.82f, targetValue = 1.08f,
@@ -385,13 +380,13 @@ private fun HomeCategories(
             label = "core-pulse"
         )
         Row(
-            Modifier.fillMaxWidth().height(84.dp)
+            Modifier.fillMaxWidth().height(66.dp)
                 .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(Modifier.size(66.dp)) {
+            Canvas(Modifier.size(52.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * 0.36f
                 drawCircle(YoOrange.copy(alpha = 0.08f), radius = radius * 1.8f * corePulse, center = c)
@@ -408,22 +403,22 @@ private fun HomeCategories(
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text("ENERGY CORE", color = YoGold, fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text("ENERGY CORE", color = YoGold, fontSize = 8.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(5.dp))
                 Text("Ядро Искры", color = YoWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text("СИСТЕМА АКТИВНА  •  ЭНЕРГИЯ СТАБИЛЬНА", color = YoMuted, fontSize = 6.sp, letterSpacing = 0.35.sp)
             }
             Text("✦", color = YoGold.copy(alpha = 0.85f), fontSize = 22.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HudQuickAction("ПРИЛОЖЕНИЯ", Icons.Default.Apps, Modifier.weight(1f), onOpenAppLibrary)
             HudQuickAction("МОДУЛИ", Icons.Default.Category, Modifier.weight(1f), onCategoriesScreen)
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(5.dp))
         WeatherModule(activity)
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
