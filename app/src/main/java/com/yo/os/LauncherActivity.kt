@@ -250,7 +250,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                 }
                 if (screen == Screen.Home) {
                     FloatingActionButton(
-                        onClick = { screen = Screen.Search },
+                        onClick = { screen = Screen.AppLibrary },
                         modifier = Modifier.align(Alignment.End).padding(end = 20.dp, bottom = 22.dp),
                         containerColor = YoGold,
                         contentColor = YoInk,
@@ -964,14 +964,14 @@ private fun CategoryContents(
                 }
             }
         }
-        if (children.isEmpty() && categoryApps.isEmpty()) {
+        if (children.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.FolderOpen, null, tint = YoMuted, modifier = Modifier.size(36.dp))
                         Spacer(Modifier.height(9.dp))
                         Text("СЕКТОР ПУСТ", color = YoWhite, fontSize = 11.sp, letterSpacing = 1.2.sp)
-                        Text("Добавьте приложения в режиме управления категориями.", color = YoMuted,
+                        Text("Приложения запускаются из общего списка. Здесь можно создавать подкатегории.", color = YoMuted,
                             fontSize = 9.sp)
                     }
                 }
