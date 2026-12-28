@@ -537,7 +537,7 @@ private fun CategoryCard(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            CategoryEmblem(category.iconKey, categoryColor, Modifier.fillMaxSize())
+            CategoryEmblem(categoryVisualKey(category), categoryColor, Modifier.fillMaxSize())
         }
         Text(
             category.name.uppercase(Locale.getDefault()),
@@ -978,7 +978,7 @@ private fun CategoryContents(
                         fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 1.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                CategoryEmblem(category.iconKey, categoryColor, Modifier.size(42.dp))
+                CategoryEmblem(categoryVisualKey(category), categoryColor, Modifier.size(42.dp))
             }
             Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1219,6 +1219,22 @@ private fun SettingsScreen(
             }
 }
 
+private fun categoryVisualKey(category: Category): String {
+    if (category.iconKey != "folder") return category.iconKey
+    return when (category.name.lowercase(Locale.getDefault())) {
+        "банки" -> "bank"
+        "мессенджеры" -> "chat"
+        "музыка" -> "music"
+        "маркетплейсы" -> "cart"
+        "поиск" -> "search"
+        "работа" -> "work"
+        "развлечения" -> "games"
+        "инструменты" -> "tools"
+        "жизнь" -> "favorite"
+        else -> "folder"
+    }
+}
+
 private fun categoryIcon(key: String): ImageVector =
     when (key) {
         "bank" -> Icons.Default.AccountBalance
@@ -1229,5 +1245,6 @@ private fun categoryIcon(key: String): ImageVector =
         "work" -> Icons.Default.Work
         "games" -> Icons.Default.SportsEsports
         "tools" -> Icons.Default.Build
+        "favorite" -> Icons.Default.Favorite
         else -> Icons.Default.Folder
     }
