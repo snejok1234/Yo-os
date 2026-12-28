@@ -1293,7 +1293,7 @@ private fun WeatherModule(activity: LauncherActivity, compact: Boolean = false) 
 
     if (compact) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 9.dp),
+            Modifier.width(112.dp).fillMaxHeight().padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
