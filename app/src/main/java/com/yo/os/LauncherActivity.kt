@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -805,6 +806,76 @@ private fun CategorySettings(
     }
 }
 
+
+@Composable
+private fun CategoryEditor(
+    category: Category,
+    categories: List<Category>,
+    apps: List<Launchable>,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onRename: () -> Unit,
+    onSubcategory: (String) -> Unit,
+    onDelete: () -> Unit,
+    onCategory: (Category) -> Unit
+) {
+    val childCount = categories.count { it.parentId == category.id }
+    val assignedCount = category.appPackages.size
+    Column(
+        Modifier.fillMaxWidth()
+            .background(YoPanel, RoundedCornerShape(14.dp))
+            .border(1.dp, Color(category.color).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).background(Color(category.color).copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Folder, null, tint = Color(category.color))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category.name, color = YoWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("$childCount подкатегорий  •  $assignedCount приложений", color = YoMuted, fontSize = 9.sp)
+            }
+            IconButton(onClick = onExpand) {
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    if (expanded) "Свернуть" else "Развернуть", tint = YoOrange)
+            }
+        }
+        if (expanded) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onRename) { Text("ИМЯ", color = YoGold, fontSize = 9.sp) }
+                TextButton(onClick = { onSubcategory(category.id) }) { Text("+ ПОДКАТЕГОРИЯ", color = YoGold, fontSize = 9.sp) }
+                TextButton(onClick = onDelete) { Text("УДАЛИТЬ", color = Color(0xFFFF7777), fontSize = 9.sp) }
+            }
+            HorizontalDivider(color = YoBorder)
+            Text("ПРИЛОЖЕНИЯ В КАТЕГОРИИ", color = YoMuted, fontSize = 9.sp,
+                letterSpacing = 1.sp, modifier = Modifier.padding(vertical = 8.dp))
+            apps.filter { it.canLaunch }.forEach { app ->
+                val checked = app.packageName in category.appPackages
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        val next = if (checked) category.appPackages - app.packageName
+                                   else category.appPackages + app.packageName
+                        onCategory(category.copy(appPackages = next))
+                    }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AndroidAppIcon(app, 27.dp)
+                    Spacer(Modifier.width(9.dp))
+                    Text(app.label, color = YoWhite, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Checkbox(checked = checked, onCheckedChange = { value ->
+                        val next = if (value) category.appPackages + app.packageName
+                                   else category.appPackages - app.packageName
+                        onCategory(category.copy(appPackages = next))
+                    })
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun AppLibraryScreen(
