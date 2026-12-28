@@ -204,6 +204,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             activity = activity,
                             apps = apps,
                             categories = categories,
+                            columns = columns,
                             onBack = { screen = appLibraryReturnScreen },
                             onCategories = { persist(it) },
                             onRefresh = { appCatalogRevision++ },
@@ -951,6 +952,7 @@ private fun AppLibraryScreen(
     activity: LauncherActivity,
     apps: List<Launchable>,
     categories: List<Category>,
+    columns: Int,
     onBack: () -> Unit,
     onCategories: (List<Category>) -> Unit,
     onRefresh: () -> Unit,
@@ -1025,7 +1027,7 @@ private fun AppLibraryScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(columns.coerceIn(1, 5)),
                 verticalArrangement = Arrangement.spacedBy(15.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
