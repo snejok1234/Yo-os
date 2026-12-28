@@ -454,12 +454,12 @@ private fun CategoryCard(
 ) {
     var dragDelta by remember(category.id) { mutableFloatStateOf(0f) }
     val categoryColor = Color(category.color)
+    val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier
-            .fillMaxWidth()
-            .height(if (category.size > 1) 180.dp else 150.dp)
-            .background(Color(0xFF111117).copy(alpha = 0.94f), RoundedCornerShape(12.dp))
-            .border(1.dp, categoryColor.copy(alpha = 0.62f), RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth()
+            .height(if (category.size > 1) 184.dp else 154.dp)
+            .background(Color(0xFF111117).copy(alpha = 0.97f), shape)
+            .border(1.dp, categoryColor.copy(alpha = if (editMode) 0.82f else 0.42f), shape)
             .pointerInput(category.id, editMode) {
                 if (editMode) detectHorizontalDragGestures(
                     onDragStart = { dragDelta = 0f },
@@ -470,67 +470,98 @@ private fun CategoryCard(
                     }
                 )
             }
+            .clickable(enabled = !editMode) { onOpenCategory(category.id) }
             .padding(10.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().clickable(enabled = !editMode) { onOpenCategory(category.id) },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                categoryIcon(category.iconKey),
-                category.name,
-                tint = categoryColor,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(category.name.uppercase(Locale.getDefault()), color = YoWhite, fontWeight = FontWeight.SemiBold, fontSize = 10.sp,
-                letterSpacing = 0.6.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${apps.size.toString().padStart(2, '0')}", color = YoGold.copy(alpha = 0.8f), fontSize = 8.sp, letterSpacing = 0.8.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(31.dp).background(categoryColor.copy(alpha = 0.13f), RoundedCornerShape(9.dp))
+                    .border(1.dp, categoryColor.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(categoryIcon(category.iconKey), category.name, tint = categoryColor,
+                    modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category.name.uppercase(Locale.getDefault()), color = YoWhite,
+                    fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.65.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (children.isNotEmpty()) "MODULE  •  ${children.size} SUB" else "SYSTEM MODULE",
+                    color = YoMuted, fontSize = 7.sp, letterSpacing = 0.65.sp)
+            }
+            if (category.pinned) {
+                Icon(Icons.Default.Star, "Закреплено", tint = YoGold, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(apps.size.toString().padStart(2, '0'), color = YoGold,
+                fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(categoryColor.copy(alpha = 0.55f), YoBorder.copy(alpha = 0.35f), Color.Transparent)
+            )
+        ))
+        Spacer(Modifier.height(9.dp))
         if (apps.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.height(48.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.height(49.dp)) {
                 apps.take(5).forEach { app ->
                     Column(
-                        Modifier.clickable { activity.launchApp(app.packageName) }.width(42.dp),
+                        Modifier.width(40.dp).clickable { activity.launchApp(app.packageName) },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AndroidAppIcon(app, 30.dp)
-                        Text(app.label, color = YoWhite, fontSize = 7.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                        AndroidAppIcon(app, 29.dp)
+                        Spacer(Modifier.height(3.dp))
+                        Text(app.label, color = YoWhite.copy(alpha = 0.88f), fontSize = 7.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (apps.size > 5) {
+                    Box(Modifier.size(34.dp).background(YoGold.copy(alpha = 0.09f), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Text("+${apps.size - 5}", color = YoGold, fontSize = 9.sp)
                     }
                 }
             }
         } else {
-            Text("Нет приложений", color = YoMuted, fontSize = 9.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(42.dp)) {
+                Icon(Icons.Default.FolderOpen, null, tint = YoMuted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Нет приложений", color = YoMuted, fontSize = 8.sp)
+            }
         }
         if (children.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                children.take(3).forEach { child ->
-                    Text(child.name, color = categoryColor, fontSize = 8.sp,
-                        modifier = Modifier.background(categoryColor.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
+                children.take(2).forEach { child ->
+                    Text(child.name, color = categoryColor, fontSize = 7.sp,
+                        modifier = Modifier.background(categoryColor.copy(alpha = 0.10f), RoundedCornerShape(5.dp))
                             .clickable(enabled = !editMode) { onOpenCategory(child.id) }
-                            .padding(horizontal = 5.dp, vertical = 3.dp), maxLines = 1)
+                            .padding(horizontal = 6.dp, vertical = 4.dp), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
                 }
+                if (children.size > 2) Text("+${children.size - 2}", color = YoMuted, fontSize = 7.sp,
+                    modifier = Modifier.padding(vertical = 4.dp))
             }
         }
         if (editMode) {
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.ArrowBack, "Повернуть влево", tint = accent)
+                IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(27.dp)) {
+                    Icon(Icons.Default.ArrowBack, "Переместить влево", tint = accent, modifier = Modifier.size(16.dp))
                 }
-                IconButton(onClick = { onMove(1) }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.ArrowForward, "Повернуть вправо", tint = accent)
+                IconButton(onClick = { onMove(1) }, modifier = Modifier.size(27.dp)) {
+                    Icon(Icons.Default.ArrowForward, "Переместить вправо", tint = accent, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { onResize(-1) }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Remove, "Уменьшить", tint = YoMuted)
+                Text("SIZE", color = YoMuted, fontSize = 7.sp, letterSpacing = 1.sp)
+                IconButton(onClick = { onResize(-1) }, modifier = Modifier.size(27.dp)) {
+                    Icon(Icons.Default.Remove, "Уменьшить", tint = YoMuted, modifier = Modifier.size(16.dp))
                 }
-                Text("${category.size}", color = YoWhite, fontSize = 10.sp)
-                IconButton(onClick = { onResize(1) }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Add, "Увеличить", tint = categoryColor)
+                Text("${category.size}", color = YoWhite, fontSize = 9.sp)
+                IconButton(onClick = { onResize(1) }, modifier = Modifier.size(27.dp)) {
+                    Icon(Icons.Default.Add, "Увеличить", tint = categoryColor, modifier = Modifier.size(16.dp))
                 }
             }
         }
