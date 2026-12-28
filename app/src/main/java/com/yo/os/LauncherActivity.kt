@@ -216,6 +216,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                     apps = apps,
                                     activity = activity,
                                     onOpenCategory = { selectedCategoryId = it },
+                                    onCategories = { persist(it) },
                                     onBack = {
                                         val parentId = category.parentId
                                         if (parentId != null) selectedCategoryId = parentId
@@ -467,6 +468,29 @@ private fun HomeCategories(
 }
 
 @Composable
+private fun CategoryEmblem(key: String, color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier.background(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(color.copy(alpha = 0.42f), color.copy(alpha = 0.12f), Color(0xFF111117)),
+                radius = 90f
+            ), RoundedCornerShape(11.dp)
+        ).border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(11.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(color.copy(alpha = 0.17f), size.minDimension * 0.43f, center)
+            drawCircle(color.copy(alpha = 0.48f), size.minDimension * 0.34f, center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+            drawLine(color.copy(alpha = 0.38f), Offset(center.x, 2f), Offset(center.x, size.height - 2f), 0.8f)
+            drawLine(color.copy(alpha = 0.38f), Offset(2f, center.y), Offset(size.width - 2f, center.y), 0.8f)
+        }
+        Icon(categoryIcon(key), key, tint = color, modifier = Modifier.fillMaxSize(0.48f))
+    }
+}
+
+@Composable
 private fun CategoryCard(
     category: Category,
     apps: List<Launchable>,
@@ -506,8 +530,7 @@ private fun CategoryCard(
                     .border(1.dp, categoryColor.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(categoryIcon(category.iconKey), category.name, tint = categoryColor,
-                    modifier = Modifier.size(17.dp))
+                CategoryEmblem(category.iconKey, categoryColor, Modifier.size(28.dp))
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -1022,7 +1045,7 @@ private fun CategoryEditor(
                     .padding(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(categoryIcon(category.iconKey), category.name, tint = color)
+                    CategoryEmblem(category.iconKey, color, Modifier.size(36.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(category.name, color = YoWhite, fontWeight = FontWeight.Bold)
@@ -1139,8 +1162,11 @@ private fun CategoryContents(
     apps: List<Launchable>,
     activity: LauncherActivity,
     onOpenCategory: (String) -> Unit,
+    onCategories: (List<Category>) -> Unit,
     onBack: () -> Unit
 ) {
+    var showAppManager by remember(category.id) { mutableStateOf(false) }
+    var appQuery by remember(category.id) { mutableStateOf("") }
     val children = categories.filter { it.parentId == category.id && !it.hidden }.sortedBy { it.order }
     val categoryApps = apps.filter { it.packageName in category.appPackages }
     val categoryColor = Color(category.color)
@@ -1160,10 +1186,18 @@ private fun CategoryContents(
                         fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 1.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(categoryIcon(category.iconKey), category.name, tint = categoryColor,
-                    modifier = Modifier.size(25.dp))
+                CategoryEmblem(category.iconKey, categoryColor, Modifier.size(42.dp))
             }
             Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("СОДЕРЖИМОЕ СЕКТОРА", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = { showAppManager = true }) {
+                    Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("УПРАВЛЯТЬ", color = YoGold, fontSize = 9.sp)
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().background(Color(0xFF151319), RoundedCornerShape(10.dp))
                     .border(1.dp, categoryColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
@@ -1238,6 +1272,45 @@ private fun CategoryContents(
                 }
             }
         }
+    }
+    if (showAppManager) {
+        AlertDialog(
+            onDismissRequest = { showAppManager = false },
+            title = { Text("ПРИЛОЖЕНИЯ / ${category.name}", color = YoGold, fontSize = 15.sp) },
+            text = {
+                Column {
+                    BasicTextField(
+                        value = appQuery, onValueChange = { appQuery = it }, singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(color = YoWhite, fontSize = 12.sp),
+                        modifier = Modifier.fillMaxWidth().background(YoPanel, RoundedCornerShape(8.dp)).padding(10.dp),
+                        decorationBox = { inner ->
+                            if (appQuery.isBlank()) Text("Поиск приложения…", color = YoMuted, fontSize = 12.sp)
+                            inner()
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.heightIn(max = 390.dp)) {
+                        items(apps.filter { it.label.contains(appQuery, true) || it.packageName.contains(appQuery, true) },
+                            key = { it.packageName }) { app ->
+                            val checked = app.packageName in category.appPackages
+                            Row(Modifier.fillMaxWidth().clickable {
+                                val next = if (checked) category.appPackages - app.packageName else category.appPackages + app.packageName
+                                onCategories(categories.map { if (it.id == category.id) it.copy(appPackages = next) else it })
+                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AndroidAppIcon(app, 28.dp)
+                                Text(app.label, color = YoWhite, fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f).padding(start = 9.dp), maxLines = 1)
+                                Checkbox(checked = checked, onCheckedChange = { value ->
+                                    val next = if (value) category.appPackages + app.packageName else category.appPackages - app.packageName
+                                    onCategories(categories.map { if (it.id == category.id) it.copy(appPackages = next) else it })
+                                })
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAppManager = false }) { Text("ГОТОВО", color = YoGold) } }
+        )
     }
 }
 
