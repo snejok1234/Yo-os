@@ -233,6 +233,10 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         mutableStateOf(activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getString("wallpaper_uri", null))
     }
+    var animationsEnabled by remember {
+        mutableStateOf(activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+            .getBoolean("animations_enabled", true))
+    }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
     val apps = remember(appCatalogRevision, activity.appRefreshVersion) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
@@ -299,7 +303,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                 )
                 Box(Modifier.fillMaxSize().background(YoInk.copy(alpha = 0.58f)))
             }
-            TechnicalBackground(Color(accentArgb), backgroundStyle)
+            TechnicalBackground(Color(accentArgb), backgroundStyle, animationsEnabled)
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (screen) {
@@ -307,6 +311,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             activity, apps, categories, homeColumns, selectedPage, editMode,
                             accent = Color(accentArgb),
                             widgetId = activity.widgetId,
+                            animationsEnabled = animationsEnabled,
                             onAddWidget = { activity.openWidgetPicker() },
                             onPage = { selectedPage = it.coerceAtLeast(0) },
                             onEdit = { editMode = it },
@@ -389,6 +394,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             backgroundStyle = backgroundStyle,
                             interfaceScale = interfaceScale,
                             wallpaperUri = wallpaperUri,
+                            animationsEnabled = animationsEnabled,
                             categories = categories,
                             manager = manager,
                             widgetId = activity.widgetId,
@@ -426,6 +432,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                         if (it == null) remove("wallpaper_uri") else putString("wallpaper_uri", it)
                                     }.apply()
                             },
+                            onAnimationsEnabled = {
+                                animationsEnabled = it
+                                activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("animations_enabled", it).apply()
+                            },
                             onCategories = { persist(it) },
                             onBackupRestored = {
                                 val prefs = activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
@@ -434,6 +445,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 homeColumns = prefs.getInt("home_columns", 2).coerceIn(1, 5)
                                 backgroundStyle = prefs.getInt("background_style", 0).coerceIn(0, 2)
                                 interfaceScale = prefs.getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
+                                animationsEnabled = prefs.getBoolean("animations_enabled", true)
                                 val restoredWallpaper = prefs.getString("wallpaper_uri", null)
                                 wallpaperUri = restoredWallpaper?.takeIf { uri ->
                                     runCatching { activity.contentResolver.openInputStream(Uri.parse(uri))?.close(); true }.getOrDefault(false)
@@ -465,13 +477,14 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
 }
 
 @Composable
-private fun TechnicalBackground(accent: Color, style: Int) {
+private fun TechnicalBackground(accent: Color, style: Int, animationsEnabled: Boolean) {
     val transition = rememberInfiniteTransition(label = "spark-field")
     val drift by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "spark-drift"
     )
+    val visualDrift = if (animationsEnabled) drift else 0f
     val gridColor = when (style) {
         1 -> Color(0xFF493024)
         2 -> Color(0xFF203A59)
@@ -497,8 +510,8 @@ private fun TechnicalBackground(accent: Color, style: Int) {
         for (i in 0 until 34) {
             val seedX = ((i * 73) % 997) / 997f
             val seedY = ((i * 137) % 991) / 991f
-            val y = (seedY + drift * (0.12f + (i % 4) * 0.035f)) % 1f
-            val pulse = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin((drift * 6.283f) + i))
+            val y = (seedY + visualDrift * (0.12f + (i % 4) * 0.035f)) % 1f
+            val pulse = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin((visualDrift * 6.283f) + i))
             val radius = if (i % 7 == 0) 2.2f else 0.9f + (i % 3) * 0.35f
             drawCircle(
                 color = if (i % 5 == 0) coreColor.copy(alpha = 0.72f * pulse) else sparkColor.copy(alpha = 0.48f * pulse),
@@ -526,6 +539,7 @@ private fun HomeCategories(
     editMode: Boolean,
     accent: Color,
     widgetId: Int,
+    animationsEnabled: Boolean,
     onAddWidget: () -> Unit,
     onPage: (Int) -> Unit,
     onEdit: (Boolean) -> Unit,
@@ -608,6 +622,7 @@ private fun HomeCategories(
             animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "core-pulse"
         )
+        val visibleCorePulse = if (animationsEnabled) corePulse else 1f
         Row(
             Modifier.fillMaxWidth().height(66.dp)
                 .pointerInput(selectedPage, maxPage) {
@@ -633,10 +648,10 @@ private fun HomeCategories(
             Canvas(Modifier.size(52.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * 0.36f
-                drawCircle(YoOrange.copy(alpha = 0.08f), radius = radius * 1.8f * corePulse, center = c)
+                drawCircle(YoOrange.copy(alpha = 0.08f), radius = radius * 1.8f * visibleCorePulse, center = c)
                 drawCircle(YoGold.copy(alpha = 0.22f), radius = radius * 1.35f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
                 drawCircle(YoOrange.copy(alpha = 0.55f), radius = radius, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f))
-                drawCircle(YoGold.copy(alpha = 0.95f), radius = radius * 0.36f * corePulse, center = c)
+                drawCircle(YoGold.copy(alpha = 0.95f), radius = radius * 0.36f * visibleCorePulse, center = c)
                 drawCircle(Color.White.copy(alpha = 0.72f), radius = radius * 0.12f, center = Offset(c.x - 3f, c.y - 4f))
                 for (i in 0 until 8) {
                     val angle = i * 0.785398f
@@ -1957,6 +1972,7 @@ private fun SettingsScreen(
             backgroundStyle: Int,
             interfaceScale: Float,
             wallpaperUri: String?,
+            animationsEnabled: Boolean,
             categories: List<Category>,
             manager: CategoryManager,
             widgetId: Int,
@@ -1969,6 +1985,7 @@ private fun SettingsScreen(
             onBackgroundStyle: (Int) -> Unit,
             onInterfaceScale: (Float) -> Unit,
             onWallpaper: (String?) -> Unit,
+            onAnimationsEnabled: (Boolean) -> Unit,
             onCategories: (List<Category>) -> Unit,
             onBack: () -> Unit
         ) {
@@ -2083,6 +2100,13 @@ private fun SettingsScreen(
                         if (!wallpaperUri.isNullOrBlank()) {
                             OutlinedButton(onClick = { onWallpaper(null) }) { Text("УБРАТЬ") }
                         }
+                    }
+                }
+                item {
+                    Text("MOTION SYSTEM / АНИМАЦИИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Эффекты частиц и пульсация ядра", color = YoMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = animationsEnabled, onCheckedChange = onAnimationsEnabled)
                     }
                 }
                 item {
