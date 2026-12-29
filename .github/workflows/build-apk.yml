@@ -84,8 +84,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: yo-os-build-${{ github.run_number }}
-          name: YO! OS build ${{ github.run_number }}
-          body: Automated test build from branch copilot/yo-os-apk.
+          name: YO! OS 3.1 (build ${{ github.run_number }})
+          body: |
+            YOOS_VERSION_NAME=3.1
+            YOOS_VERSION_CODE=21
+
+            - Полностью переработан экран настроек.
+            - Исправлена обработка выбора цветового акцента.
+            - Добавлены проверка обновлений, загрузка APK и история версий.
+            - Добавлено разрешение Usage Access и обновлена статистика экранного времени.
+            - Сохранена совместимость существующих настроек и резервных копий.
           prerelease: true
           files: app/build/outputs/apk/release/app-release.apk
         env:
