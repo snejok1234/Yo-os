@@ -1,5 +1,6 @@
 package com.yo.os
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,7 +45,11 @@ object AppBackupManager {
             ?: throw IllegalArgumentException("В резервной копии нет настроек")
         preferenceFiles.forEach { fileName ->
             val encoded = preferences.optJSONObject(fileName) ?: return@forEach
-            val editor = context.getSharedPreferences(fileName, Context.MODE_PRIVATE).edit().clear()
+            val targetPreferences = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+            val existingWidgetId = if (fileName == "yo_launcher") {
+                targetPreferences.getInt("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
+            } else AppWidgetManager.INVALID_APPWIDGET_ID
+            val editor = targetPreferences.edit().clear()
             val keys = encoded.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
@@ -62,6 +67,11 @@ object AppBackupManager {
                         editor.putStringSet(key, set)
                     }
                 }
+            }
+            if (fileName == "yo_launcher" && existingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+                AppWidgetManager.getInstance(context).getAppWidgetInfo(existingWidgetId) != null
+            ) {
+                editor.putInt("widget_id", existingWidgetId)
             }
             check(editor.commit()) { "Не удалось восстановить настройки $fileName" }
         }

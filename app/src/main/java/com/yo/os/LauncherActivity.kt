@@ -30,6 +30,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -433,8 +434,12 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 homeColumns = prefs.getInt("home_columns", 2).coerceIn(1, 5)
                                 backgroundStyle = prefs.getInt("background_style", 0).coerceIn(0, 2)
                                 interfaceScale = prefs.getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
-                                wallpaperUri = prefs.getString("wallpaper_uri", null)?.takeIf { uri ->
+                                val restoredWallpaper = prefs.getString("wallpaper_uri", null)
+                                wallpaperUri = restoredWallpaper?.takeIf { uri ->
                                     runCatching { activity.contentResolver.openInputStream(Uri.parse(uri))?.close(); true }.getOrDefault(false)
+                                }
+                                if (restoredWallpaper != null && wallpaperUri == null) {
+                                    prefs.edit().remove("wallpaper_uri").apply()
                                 }
                                 screen = Screen.Home
                             },
@@ -562,6 +567,20 @@ private fun HomeCategories(
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth().height(76.dp)
+                .pointerInput(Unit) {
+                    var dragDistance = 0f
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, amount ->
+                            dragDistance += amount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (dragDistance > 38f) onControlCenter()
+                            dragDistance = 0f
+                        },
+                        onDragCancel = { dragDistance = 0f }
+                    )
+                }
                 .background(Color(0xE8151821), RoundedCornerShape(15.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.34f), RoundedCornerShape(15.dp))
                 .padding(start = 13.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
