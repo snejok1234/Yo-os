@@ -7,7 +7,14 @@ import org.json.JSONObject
 
 /** Portable local backup for YO! OS settings. Notification contents and Android permissions are excluded. */
 object AppBackupManager {
-    private val preferenceFiles = listOf("yo_launcher", "yo_categories", "yo_weather")
+    // Keep user-facing preferences together so a backup really restores the launcher setup.
+    private val preferenceFiles = listOf(
+        "yo_launcher",
+        "yo_categories",
+        "yo_weather",
+        "yo_app_library",
+        "yo_search"
+    )
 
     fun exportJson(context: Context): String {
         val root = JSONObject().put("format", "yo-os-backup").put("schema", 1)
