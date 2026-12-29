@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -220,6 +221,10 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                 .getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
         )
     }
+    var wallpaperUri by remember {
+        mutableStateOf(activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+            .getString("wallpaper_uri", null))
+    }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
     val apps = remember(appCatalogRevision) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
@@ -272,6 +277,19 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
             else -> YoInk
         }
         Box(Modifier.fillMaxSize().background(systemBackground)) {
+            if (!wallpaperUri.isNullOrBlank()) {
+                AndroidView(
+                    factory = { context ->
+                        ImageView(context).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            setImageURI(Uri.parse(wallpaperUri))
+                        }
+                    },
+                    update = { it.setImageURI(Uri.parse(wallpaperUri)) },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(YoInk.copy(alpha = 0.58f)))
+            }
             TechnicalBackground(Color(accentArgb), backgroundStyle)
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) {
@@ -361,6 +379,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             homeColumns = homeColumns,
                             backgroundStyle = backgroundStyle,
                             interfaceScale = interfaceScale,
+                            wallpaperUri = wallpaperUri,
                             categories = categories,
                             manager = manager,
                             widgetId = activity.widgetId,
@@ -391,6 +410,13 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
                                     .edit().putFloat("interface_scale", interfaceScale).apply()
                             },
+                            onWallpaper = {
+                                wallpaperUri = it
+                                activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                    .edit().apply {
+                                        if (it == null) remove("wallpaper_uri") else putString("wallpaper_uri", it)
+                                    }.apply()
+                            },
                             onCategories = { persist(it) },
                             onBackupRestored = {
                                 val prefs = activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
@@ -399,6 +425,9 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 homeColumns = prefs.getInt("home_columns", 2).coerceIn(1, 5)
                                 backgroundStyle = prefs.getInt("background_style", 0).coerceIn(0, 2)
                                 interfaceScale = prefs.getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
+                                wallpaperUri = prefs.getString("wallpaper_uri", null)?.takeIf { uri ->
+                                    runCatching { activity.contentResolver.openInputStream(Uri.parse(uri))?.close(); true }.getOrDefault(false)
+                                }
                                 screen = Screen.Home
                             },
                             onBack = { screen = Screen.Home }
@@ -1886,6 +1915,7 @@ private fun SettingsScreen(
             homeColumns: Int,
             backgroundStyle: Int,
             interfaceScale: Float,
+            wallpaperUri: String?,
             categories: List<Category>,
             manager: CategoryManager,
             widgetId: Int,
@@ -1897,6 +1927,7 @@ private fun SettingsScreen(
             onHomeColumns: (Int) -> Unit,
             onBackgroundStyle: (Int) -> Unit,
             onInterfaceScale: (Float) -> Unit,
+            onWallpaper: (String?) -> Unit,
             onCategories: (List<Category>) -> Unit,
             onBack: () -> Unit
         ) {
@@ -1911,6 +1942,20 @@ private fun SettingsScreen(
                         Toast.makeText(activity, "Резервная копия экспортирована", Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
                         Toast.makeText(activity, "Ошибка экспорта", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            val wallpaperPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        activity.contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                        onWallpaper(uri.toString())
+                    }.onFailure {
+                        Toast.makeText(activity, "Не удалось сохранить доступ к изображению", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1986,6 +2031,18 @@ private fun SettingsScreen(
                         valueRange = 0.85f..1.15f,
                         steps = 5
                     )
+                }
+                item {
+                    Text("CUSTOM WALLPAPER / СВОИ ОБОИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Выбери изображение из галереи. Оно останется фоном после перезапуска.", color = YoMuted, fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { wallpaperPicker.launch(arrayOf("image/*")) }) {
+                            Text(if (wallpaperUri.isNullOrBlank()) "ВЫБРАТЬ ОБОИ" else "ИЗМЕНИТЬ ОБОИ")
+                        }
+                        if (!wallpaperUri.isNullOrBlank()) {
+                            OutlinedButton(onClick = { onWallpaper(null) }) { Text("УБРАТЬ") }
+                        }
+                    }
                 }
                 item {
                     Text("BACKGROUND FIELD / ФОН СИСТЕМЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
