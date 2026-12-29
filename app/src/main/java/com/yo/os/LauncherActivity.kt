@@ -79,6 +79,8 @@ class LauncherActivity : ComponentActivity() {
 
     var widgetId by mutableIntStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
         private set
+    var appRefreshVersion by mutableIntStateOf(0)
+        private set
     private var pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
     private val widgetConfiguration =
@@ -115,6 +117,11 @@ class LauncherActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         widgetHost.startListening()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appRefreshVersion++
     }
 
     override fun onStop() {
@@ -226,7 +233,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
             .getString("wallpaper_uri", null))
     }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
-    val apps = remember(appCatalogRevision) { activity.loadApps() }
+    val apps = remember(appCatalogRevision, activity.appRefreshVersion) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
     var categories by remember { mutableStateOf(manager.load(apps)) }
     var editMode by remember { mutableStateOf(false) }
@@ -530,10 +537,15 @@ private fun HomeCategories(
     }.sortedWith(compareByDescending<Category> { it.pinned }.thenBy { it.order })
     val maxPage = (categories.maxOfOrNull { it.page } ?: 0)
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val batteryFilter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
+    var batteryIntent by remember {
+        mutableStateOf(activity.registerReceiver(null, batteryFilter))
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
             now.longValue = System.currentTimeMillis()
+            batteryIntent = activity.registerReceiver(null, batteryFilter)
             kotlinx.coroutines.delay(30_000)
         }
     }
@@ -541,13 +553,13 @@ private fun HomeCategories(
     val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now.longValue))
     val date = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now.longValue))
 
+    val batteryLevel = batteryIntent?.let { intent ->
+        val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        if (level >= 0 && scale > 0) level * 100 / scale else -1
+    } ?: -1
+
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
-        val batteryIntent = remember { activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
-        val batteryLevel = remember(batteryIntent) {
-            val level = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = batteryIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
-            if (level >= 0 && scale > 0) (level * 100 / scale) else -1
-        }
         Row(
             Modifier.fillMaxWidth().height(76.dp)
                 .background(Color(0xE8151821), RoundedCornerShape(15.dp))
@@ -729,8 +741,13 @@ private fun ControlCenterScreen(
     onOpenSettings: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
-    val battery = remember {
-        activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val batteryFilter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
+    var battery by remember { mutableStateOf(activity.registerReceiver(null, batteryFilter)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            battery = activity.registerReceiver(null, batteryFilter)
+            kotlinx.coroutines.delay(30_000)
+        }
     }
     val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
     val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
