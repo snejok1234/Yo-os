@@ -51,8 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -67,9 +65,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val YoInk = Color(0xFF08090D)
 private val YoPanel = Color(0xFF12131A)
@@ -1073,7 +1068,7 @@ private fun WorkspaceModuleCard(
                 ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                     android.os.Process.myUid(), activity.packageName) == android.app.AppOpsManager.MODE_ALLOWED
             }
-            val usageText = remember(activity.appRefreshVersion, hasAccess) {
+            val usageText = remember(hasAccess) {
                 if (!hasAccess) null else runCatching {
                     val manager = activity.getSystemService(android.app.usage.UsageStatsManager::class.java)
                     val now = System.currentTimeMillis()
@@ -2386,93 +2381,254 @@ private fun weatherIcon(code: Int, day: Boolean): String = when (code) {
 
 @Composable
 private fun SettingsScreen(
- activity:LauncherActivity, accent:Color, columns:Int, homeColumns:Int, backgroundStyle:Int,
- interfaceScale:Float, wallpaperUri:String?, animationsEnabled:Boolean, categories:List<Category>,
- manager:CategoryManager, widgetIds:List<Int>, onAddWidget:()->Unit, onRemoveWidget:(Int)->Unit,
- onGestures:()->Unit, onBackupRestored:()->Unit, onAccent:(Int)->Unit, onColumns:(Int)->Unit,
- onHomeColumns:(Int)->Unit, onBackgroundStyle:(Int)->Unit, onInterfaceScale:(Float)->Unit,
- onWallpaper:(String?)->Unit, onAnimationsEnabled:(Boolean)->Unit,
- onCategories:(List<Category>)->Unit, onBack:()->Unit
-) {
- val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-  if(uri!=null) runCatching { activity.contentResolver.openOutputStream(uri)?.use{it.write(AppBackupManager.exportJson(activity).toByteArray())}; Toast.makeText(activity,"Копия экспортирована",Toast.LENGTH_SHORT).show() }
-   .onFailure{Toast.makeText(activity,"Ошибка экспорта",Toast.LENGTH_SHORT).show()}
- }
- val wallpaperPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-  if(uri!=null) runCatching { activity.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); onWallpaper(uri.toString()) }
-   .onFailure{Toast.makeText(activity,"Не удалось сохранить доступ к изображению",Toast.LENGTH_SHORT).show()}
- }
- val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-  if(uri!=null) runCatching { val json=activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()} ?: error("Файл недоступен"); onCategories(AppBackupManager.restore(activity,json,manager)); onBackupRestored(); Toast.makeText(activity,"Копия восстановлена",Toast.LENGTH_SHORT).show() }
-   .onFailure{Toast.makeText(activity,"Ошибка восстановления: "+(it.message ?: "неверный файл"),Toast.LENGTH_LONG).show()}
- }
- var city by remember{mutableStateOf(activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).getString("city","") ?: "")}
- var releases by remember{mutableStateOf<List<YoRelease>>(emptyList())}
- var checking by remember{mutableStateOf(false)}
- var errorText by remember{mutableStateOf<String?>(null)}
- var downloadId by remember{mutableStateOf(activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE).getLong("yo_update_download_id",-1L).takeIf{it>0})}
- val scope=rememberCoroutineScope()
- val currentCode=remember{UpdateRepository.currentVersionCode(activity)}
- fun checkUpdates(){scope.launch{
-  checking=true; errorText=null
-  try{releases=withContext(Dispatchers.IO){UpdateRepository.fetchReleases()}; if(releases.isEmpty()) errorText="Нет опубликованных версий с метаданными."}
-  catch(e:Exception){errorText=e.message ?: "Не удалось проверить обновления."}
-  finally{checking=false}
- }}
- LaunchedEffect(Unit){checkUpdates()}
- val update=releases.firstOrNull{it.versionCode>currentCode}
- val palette=listOf(0xFF9B83D5.toInt(),0xFFFFA33A.toInt(),0xFF22D3EE.toInt(),0xFFA3E635.toInt(),0xFFE879F9.toInt(),0xFF60A5FA.toInt(),0xFF34D399.toInt(),0xFFF4F0E9.toInt())
- val selected=accent.toArgb()
- LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=28.dp)){
-  item{Row(verticalAlignment=Alignment.CenterVertically){
-   IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Назад",tint=accent)}
-   Column(Modifier.weight(1f)){Text("НАСТРОЙКИ",color=YoWhite,fontSize=22.sp,fontWeight=FontWeight.Bold);Text("Персонализация и система",color=YoMuted,fontSize=11.sp)}
-   Text("3.1",color=accent,fontWeight=FontWeight.Bold)
-  }}
-  item{SettingsSection("Цвет интерфейса","Основной акцент кнопок, выделений и декоративных элементов.",accent){
-   Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha=.14f)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-    Box(Modifier.size(34.dp).background(accent,CircleShape));Spacer(Modifier.width(10.dp))
-    Column(Modifier.weight(1f)){Text("Текущий акцент",color=YoWhite,fontWeight=FontWeight.SemiBold);Text("#"+String.format("%06X",0xFFFFFF and selected),color=YoMuted,fontSize=10.sp)}
-    Icon(Icons.Default.CheckCircle,null,tint=accent)
-   }
-   palette.chunked(4).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){row.forEach{v->Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(11.dp)).background(Color(v)).border(if(selected==v)3.dp else 1.dp,if(selected==v)YoWhite else YoBorder,RoundedCornerShape(11.dp)).clickable{onAccent(v)},contentAlignment=Alignment.Center){if(selected==v)Icon(Icons.Default.Check,null,tint=Color.Black)}};repeat(4-row.size){Spacer(Modifier.weight(1f))}};Spacer(Modifier.height(7.dp))}
-  }}
-  item{SettingsSection("Сетка приложений","Количество столбцов в библиотеке и на рабочем столе.",accent){
-   Text("Библиотека",color=YoWhite);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){(1..5).forEach{n->FilterChip(selected=columns==n,onClick={onColumns(n)},label={Text(n.toString())})}}
-   Text("Рабочий стол",color=YoWhite);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){(1..5).forEach{n->FilterChip(selected=homeColumns==n,onClick={onHomeColumns(n)},label={Text(n.toString())})}}
-  }}
-  item{SettingsSection("Размер интерфейса","Масштаб элементов и текста.",accent){Text((interfaceScale*100).toInt().toString()+"%",color=YoWhite,fontSize=20.sp);Slider(value=interfaceScale,onValueChange=onInterfaceScale,valueRange=.85f..1.15f,steps=5)}}
-  item{SettingsSection("Обои","Изображение из галереи или стандартный фон.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={wallpaperPicker.launch(arrayOf("image/*"))}){Text(if(wallpaperUri.isNullOrBlank())"Выбрать" else "Изменить")};if(!wallpaperUri.isNullOrBlank())OutlinedButton(onClick={onWallpaper(null)}){Text("Убрать")}}}}
-  item{SettingsSection("Фон системы","Выбери атмосферу рабочего пространства.",accent){
-   val options=listOf(Triple(0,"VOID",Color(0xFF08090D)),Triple(1,"EMBER",Color(0xFF100D0C)),Triple(2,"ECLIPSE",Color(0xFF080D16)))
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){options.forEach{(v,name,c)->Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c).border(if(backgroundStyle==v)2.dp else 1.dp,if(backgroundStyle==v)accent else YoBorder,RoundedCornerShape(10.dp)).clickable{onBackgroundStyle(v)}.padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(22.dp).background(if(v==0)accent else if(v==1)Color(0xFFFF9B61) else Color(0xFF70B9FF),CircleShape));Text(name,color=YoWhite,fontSize=9.sp);if(backgroundStyle==v)Text("ВЫБРАН",color=accent,fontSize=8.sp)}}}
-  }}
-  item{SettingsSection("Анимации","Эффекты частиц и движение фона.",accent){Row(verticalAlignment=Alignment.CenterVertically){Text(if(animationsEnabled)"Включены" else "Выключены",color=YoWhite,modifier=Modifier.weight(1f));Switch(checked=animationsEnabled,onCheckedChange=onAnimationsEnabled)}}}
-  item{SettingsSection("Android-виджеты","Добавление и управление системными виджетами.",accent){Text("Подключено: "+widgetIds.size,color=YoMuted);Button(onClick=onAddWidget,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text("Добавить виджет")};widgetIds.forEachIndexed{i,id->Row(verticalAlignment=Alignment.CenterVertically){Text("Виджет "+(i+1),color=YoWhite,modifier=Modifier.weight(1f));TextButton(onClick={onRemoveWidget(id)}){Text("Удалить")}}}}}
-  item{SettingsSection("Погода","Город погодного модуля. Геолокация не используется.",accent){OutlinedTextField(value=city,onValueChange={city=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Город")});Button(onClick={activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).edit().putString("city",city.trim()).apply();Toast.makeText(activity,"Город сохранён",Toast.LENGTH_SHORT).show()},enabled=city.isNotBlank()){Text("Сохранить")}}}
-  item{SettingsSection("Жесты","Действия для свайпов, двойного и долгого нажатия.",accent){OutlinedButton(onClick=onGestures,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Gesture,null);Text("Настроить жесты")}}}
-  item{SettingsSection("Резервная копия","Категории, рабочее пространство, жесты и оформление. Android-виджеты и разрешения не переносятся.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={exportLauncher.launch("yo-os-backup.json")}){Text("Экспорт")};OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json","*/*"))}){Text("Импорт")}}}}
-  item{SettingsSection("Обновления YO! OS","Проверка новых версий, загрузка APK и история изменений.",accent){
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Установлена "+UpdateRepository.currentVersionName(activity),color=YoWhite,modifier=Modifier.weight(1f),fontSize=12.sp);TextButton(onClick=::checkUpdates,enabled=!checking){Text(if(checking)"Проверяю…" else "Проверить")}}
-   if(checking)LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
-   errorText?.let{Text(it,color=YoMuted,fontSize=11.sp)}
-   if(update!=null){Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha=.12f)).padding(12.dp)){
-    Text("Доступно обновление",color=accent,fontWeight=FontWeight.Bold);Text("YO! OS "+update.versionName+" · build "+update.versionCode,color=YoWhite)
-    Text(update.notes,color=YoMuted,fontSize=11.sp)
-    Button(onClick={runCatching{val id=UpdateRepository.enqueueDownload(activity,update);downloadId=id;activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE).edit().putLong("yo_update_download_id",id).apply();Toast.makeText(activity,"Загрузка началась. После завершения нажми «Установить».",Toast.LENGTH_LONG).show()}.onFailure{Toast.makeText(activity,"Ошибка загрузки: "+(it.message ?: "неизвестная ошибка"),Toast.LENGTH_LONG).show()}},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Download,null);Text("Скачать APK")}
-   }}else if(releases.isNotEmpty())Text("Установлена последняя опубликованная версия.",color=YoWhite,fontSize=12.sp)
-   if(downloadId!=null)OutlinedButton(onClick={if(!UpdateRepository.openDownloadedInstaller(activity,downloadId!!))Toast.makeText(activity,"Файл ещё не загружен. Дождись уведомления.",Toast.LENGTH_LONG).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.InstallMobile,null);Text("Установить скачанное")}
-   if(releases.isNotEmpty()){HorizontalDivider(color=YoBorder);Text("ИСТОРИЯ ВЕРСИЙ",color=accent,fontWeight=FontWeight.Bold,fontSize=10.sp);releases.forEach{r->Column(Modifier.padding(vertical=5.dp)){Text(r.versionName?.let{"YO! OS "+it}?:r.title,color=YoWhite,fontWeight=FontWeight.SemiBold,fontSize=12.sp);if(r.notes.isNotBlank())Text(r.notes,color=YoMuted,fontSize=10.sp)}}}
-  }}
-  item{SettingsSection("Доступы Android","Для статистики нужен специальный Usage Access. Для ленты уведомлений — отдельный доступ.",accent){OutlinedButton(onClick={activity.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Доступ к статистике")};OutlinedButton(onClick={activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()){Text("Доступ к уведомлениям")}}}
-  item{Text("YO! OS · PERSONAL SYSTEM",color=YoMuted,fontSize=9.sp,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)}
- }
-}
-@Composable
-private fun SettingsSection(title:String,description:String,accent:Color,content:@Composable ()->Unit){
- Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(YoPanel.copy(alpha=.97f)).border(1.dp,YoBorder,RoundedCornerShape(17.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-  Text(title,color=accent,fontSize=15.sp,fontWeight=FontWeight.SemiBold);Text(description,color=YoMuted,fontSize=10.sp,lineHeight=14.sp);content()
- }
+            activity: LauncherActivity,
+            accent: Color,
+            columns: Int,
+            homeColumns: Int,
+            backgroundStyle: Int,
+            interfaceScale: Float,
+            wallpaperUri: String?,
+            animationsEnabled: Boolean,
+            categories: List<Category>,
+            manager: CategoryManager,
+            widgetIds: List<Int>,
+            onAddWidget: () -> Unit,
+            onRemoveWidget: (Int) -> Unit,
+            onGestures: () -> Unit,
+            onBackupRestored: () -> Unit,
+            onAccent: (Int) -> Unit,
+            onColumns: (Int) -> Unit,
+            onHomeColumns: (Int) -> Unit,
+            onBackgroundStyle: (Int) -> Unit,
+            onInterfaceScale: (Float) -> Unit,
+            onWallpaper: (String?) -> Unit,
+            onAnimationsEnabled: (Boolean) -> Unit,
+            onCategories: (List<Category>) -> Unit,
+            onBack: () -> Unit
+        ) {
+            val exportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    try {
+                        activity.contentResolver.openOutputStream(uri)?.use {
+                            it.write(AppBackupManager.exportJson(activity).toByteArray())
+                        }
+                        Toast.makeText(activity, "Резервная копия экспортирована", Toast.LENGTH_SHORT).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(activity, "Ошибка экспорта", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            val wallpaperPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        activity.contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                        onWallpaper(uri.toString())
+                    }.onFailure {
+                        Toast.makeText(activity, "Не удалось сохранить доступ к изображению", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    try {
+                        val json = activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalArgumentException("Cannot read file")
+                        val restoredCategories = AppBackupManager.restore(activity, json, manager)
+                        onCategories(restoredCategories)
+                        onBackupRestored()
+                        Toast.makeText(activity, "Резервная копия YO! OS восстановлена", Toast.LENGTH_SHORT).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(activity, "Неверный файл конфигурации", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            var weatherCity by remember { mutableStateOf(activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE).getString("city", "") ?: "") }
+            LazyColumn(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 20.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoOrange) }
+                        Text("SYSTEM CONFIGURATION", color = YoGold, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                    }
+                }
+                item {
+                    Text("ENERGY COLOR / АКЦЕНТ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(YoPurple.value.toInt(), YoOrange.value.toInt(), 0xFF22D3EE.toInt(),
+                            0xFFA3E635.toInt(), YoWhite.value.toInt()).forEach { value ->
+                            Box(
+                                Modifier.size(40.dp).background(Color(value), CircleShape)
+                                    .border(if (accent.value.toInt() == value) 3.dp else 1.dp, YoWhite, CircleShape)
+                                    .clickable { onAccent(value) }
+                            )
+                        }
+                    }
+                }
+                item {
+                    Text("APP DRAWER GRID / СЕТКА ПРИЛОЖЕНИЙ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..5).forEach { count ->
+                            FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
+                        }
+                    }
+                }
+                item {
+                    Text("HOME GRID / СЕТКА РАБОЧЕГО СТОЛА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Отдельно от сетки библиотеки приложений.", color = YoMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..5).forEach { count ->
+                            FilterChip(selected = homeColumns == count, onClick = { onHomeColumns(count) }, label = { Text("$count") })
+                        }
+                    }
+                }
+                item {
+                    Text("INTERFACE SCALE / МАСШТАБ ИНТЕРФЕЙСА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Изменяет размер элементов и текста во всём интерфейсе.", color = YoMuted, fontSize = 10.sp)
+                    Text("${(interfaceScale * 100).toInt()}%", color = YoWhite, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = interfaceScale,
+                        onValueChange = onInterfaceScale,
+                        valueRange = 0.85f..1.15f,
+                        steps = 5
+                    )
+                }
+                item {
+                    Text("CUSTOM WALLPAPER / СВОИ ОБОИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Выбери изображение из галереи. Оно останется фоном после перезапуска.", color = YoMuted, fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { wallpaperPicker.launch(arrayOf("image/*")) }) {
+                            Text(if (wallpaperUri.isNullOrBlank()) "ВЫБРАТЬ ОБОИ" else "ИЗМЕНИТЬ ОБОИ")
+                        }
+                        if (!wallpaperUri.isNullOrBlank()) {
+                            OutlinedButton(onClick = { onWallpaper(null) }) { Text("УБРАТЬ") }
+                        }
+                    }
+                }
+                item {
+                    Text("MOTION SYSTEM / АНИМАЦИИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Эффекты частиц и пульсация ядра", color = YoMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = animationsEnabled, onCheckedChange = onAnimationsEnabled)
+                    }
+                }
+                item {
+                    Text("BACKGROUND FIELD / ФОН СИСТЕМЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Выбери атмосферу рабочего пространства. Настройка сохраняется автоматически.",
+                        color = YoMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    val backgrounds = listOf(
+                        Triple(0, "VOID", Color(0xFF08090D)),
+                        Triple(1, "EMBER", Color(0xFF100D0C)),
+                        Triple(2, "ECLIPSE", Color(0xFF080D16))
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        backgrounds.forEach { (value, label, swatch) ->
+                            Column(
+                                Modifier.weight(1f).background(swatch, RoundedCornerShape(11.dp))
+                                    .border(if (backgroundStyle == value) 2.dp else 1.dp,
+                                        if (backgroundStyle == value) YoGold else YoBorder,
+                                        RoundedCornerShape(11.dp))
+                                    .clickable { onBackgroundStyle(value) }
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(Modifier.size(24.dp).background(
+                                    when (value) {
+                                        1 -> Color(0xFFFF9B61)
+                                        2 -> Color(0xFF70B9FF)
+                                        else -> YoGold
+                                    }, CircleShape))
+                                Spacer(Modifier.height(6.dp))
+                                Text(label, color = YoWhite, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                if (backgroundStyle == value) Text("АКТИВЕН", color = YoGold, fontSize = 7.sp)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("ANDROID WIDGETS / ВИДЖЕТЫ ANDROID", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text(
+                        if (widgetIds.isEmpty()) "На рабочем столе пока нет Android-виджетов."
+                        else "Подключено: ${widgetIds.size}. Можно добавить несколько виджетов и удалять их по отдельности в режиме редактирования рабочего стола.",
+                        color = YoMuted, fontSize = 10.sp
+                    )
+                    Button(onClick = onAddWidget, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ")
+                    }
+                    widgetIds.forEachIndexed { index, id ->
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF10131A), RoundedCornerShape(9.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("ВИДЖЕТ ${index + 1}", color = YoWhite, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRemoveWidget(id) }) {
+                                Text("УДАЛИТЬ", color = YoOrange, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("WEATHER MODULE / ПОГОДА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    OutlinedTextField(value = weatherCity, onValueChange = { weatherCity = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Город") }, placeholder = { Text("Например, Portsmouth") })
+                    Text("Источник данных — Open-Meteo. Геолокация телефона не используется.",
+                        color = YoMuted, fontSize = 10.sp)
+                    Button(onClick = {
+                        activity.getSharedPreferences("yo_weather", Context.MODE_PRIVATE).edit()
+                            .putString("city", weatherCity.trim()).apply()
+                        Toast.makeText(activity, "Город сохранён", Toast.LENGTH_SHORT).show()
+                    }, enabled = weatherCity.isNotBlank()) { Text("СОХРАНИТЬ ГОРОД") }
+                }
+                item {
+                    Text("GESTURE SYSTEM / УПРАВЛЕНИЕ ЖЕСТАМИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Назначай действия на свайпы, двойное и долгое нажатие.", color = YoMuted, fontSize = 10.sp)
+                    OutlinedButton(onClick = onGestures, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Gesture, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("НАСТРОИТЬ ЖЕСТЫ")
+                    }
+                }
+                item {
+                    Text("DATA CORE / ПОЛНАЯ РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Сохраняются категории, рабочее пространство, жесты, модули, оформление и настройки. Системные разрешения и сами Android-виджеты не копируются.", color = YoMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { exportLauncher.launch("yo-os-backup.json") }) {
+                            Text("ЭКСПОРТ")
+                        }
+                        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                            Text("ИМПОРТ")
+                        }
+                    }
+                }
+                item {
+                    Text("ANDROID LIMITATIONS / ОГРАНИЧЕНИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text(
+                        "YO! OS не подменяет системную шторку и экран блокировки. Для ленты уведомлений отдельно включается доступ к уведомлениям; системные переключатели открывают соответствующие настройки Android.",
+                        color = YoWhite,
+                        fontSize = 11.sp
+                    )
+                }
+            }
 }
 
 private fun categoryVisualKey(category: Category): String {
