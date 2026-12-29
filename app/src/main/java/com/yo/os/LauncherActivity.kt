@@ -277,15 +277,16 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
             else -> YoInk
         }
         Box(Modifier.fillMaxSize().background(systemBackground)) {
-            if (!wallpaperUri.isNullOrBlank()) {
+            val selectedWallpaper = wallpaperUri
+            if (!selectedWallpaper.isNullOrBlank()) {
                 AndroidView(
                     factory = { context ->
                         ImageView(context).apply {
                             scaleType = ImageView.ScaleType.CENTER_CROP
-                            setImageURI(Uri.parse(wallpaperUri))
+                            setImageURI(Uri.parse(selectedWallpaper))
                         }
                     },
-                    update = { it.setImageURI(Uri.parse(wallpaperUri)) },
+                    update = { it.setImageURI(Uri.parse(selectedWallpaper)) },
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(Modifier.fillMaxSize().background(YoInk.copy(alpha = 0.58f)))
