@@ -1408,6 +1408,10 @@ private fun CategoryEditor(
                     Switch(checked = category.pinned, onCheckedChange = { onCategory(category.copy(pinned = it)) })
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("СКРЫТЬ С РАБОЧЕГО СТОЛА", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                Switch(checked = category.hidden, onCheckedChange = { onCategory(category.copy(hidden = it)) })
+            }
             HorizontalDivider(color = YoBorder)
             Text("ПРИЛОЖЕНИЯ В КАТЕГОРИИ", color = YoMuted, fontSize = 9.sp,
                 letterSpacing = 1.sp, modifier = Modifier.padding(vertical = 8.dp))
