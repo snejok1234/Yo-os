@@ -1,4 +1,4 @@
-// YO! OS 2.6 customizable Android launcher
+// YO! OS 3.0 modular Android launcher
 package com.yo.os
 
 import android.appwidget.AppWidgetHost
@@ -834,7 +834,8 @@ private fun WorkspaceDashboard(
     editMode: Boolean,
     onConfig: (WorkspaceConfig) -> Unit
 ) {
-    val modules = config.enabledModules.filter { it in WorkspaceManager.moduleLabels.keys }
+    val modules = config.moduleOrder.filter { it in config.enabledModules && it in WorkspaceManager.moduleLabels.keys } +
+        config.enabledModules.filter { it in WorkspaceManager.moduleLabels.keys && it !in config.moduleOrder }
     Column(
         Modifier.fillMaxWidth()
             .background(Color(0xB8151821), RoundedCornerShape(15.dp))
@@ -855,6 +856,29 @@ private fun WorkspaceDashboard(
             WorkspaceManager.moduleLabels.forEach { (key, label) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, color = YoWhite, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        val order = (config.moduleOrder + WorkspaceManager.moduleLabels.keys.filterNot { it in config.moduleOrder }).toMutableList()
+                        val index = order.indexOf(key)
+                        if (index > 0) {
+                            java.util.Collections.swap(order, index, index - 1)
+                            onConfig(config.copy(moduleOrder = order))
+                        }
+                    }) { Icon(Icons.Default.ArrowUpward, "Выше", tint = YoGold) }
+                    IconButton(onClick = {
+                        val order = (config.moduleOrder + WorkspaceManager.moduleLabels.keys.filterNot { it in config.moduleOrder }).toMutableList()
+                        val index = order.indexOf(key)
+                        if (index >= 0 && index < order.lastIndex) {
+                            java.util.Collections.swap(order, index, index + 1)
+                            onConfig(config.copy(moduleOrder = order))
+                        }
+                    }) { Icon(Icons.Default.ArrowDownward, "Ниже", tint = YoGold) }
+                    TextButton(onClick = {
+                        val sizes = config.moduleSizes.toMutableMap()
+                        sizes[key] = if ((sizes[key] ?: 1) == 1) 2 else 1
+                        onConfig(config.copy(moduleSizes = sizes))
+                    }, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                        Text(if ((config.moduleSizes[key] ?: 1) == 1) "1×1" else "2×1", color = YoOrange, fontSize = 8.sp)
+                    }
                     Switch(
                         checked = key in config.enabledModules,
                         onCheckedChange = { enabled ->
@@ -868,12 +892,21 @@ private fun WorkspaceDashboard(
         } else if (modules.isEmpty()) {
             Text("Нет активных модулей. Удерживай свободное место и включи нужные блоки.", color = YoMuted, fontSize = 9.sp)
         } else {
-            modules.chunked(2).forEach { rowModules ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    rowModules.forEach { key ->
+            var moduleIndex = 0
+            while (moduleIndex < modules.size) {
+                val key = modules[moduleIndex]
+                if ((config.moduleSizes[key] ?: 1) == 2) {
+                    WorkspaceModuleCard(activity, key, Modifier.fillMaxWidth())
+                    moduleIndex++
+                } else {
+                    val nextKey = modules.getOrNull(moduleIndex + 1)
+                        ?.takeIf { (config.moduleSizes[it] ?: 1) == 1 }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         WorkspaceModuleCard(activity, key, Modifier.weight(1f))
+                        if (nextKey != null) WorkspaceModuleCard(activity, nextKey, Modifier.weight(1f))
+                        else Spacer(Modifier.weight(1f))
                     }
-                    if (rowModules.size == 1) Spacer(Modifier.weight(1f))
+                    moduleIndex += if (nextKey == null) 1 else 2
                 }
             }
         }
@@ -993,7 +1026,7 @@ private fun WorkspaceModuleCard(
             }
         }
         "usage" -> {
-            val hasAccess = remember {
+            val hasAccess = remember(activity.appRefreshVersion) {
                 val ops = activity.getSystemService(android.app.AppOpsManager::class.java)
                 ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                     android.os.Process.myUid(), activity.packageName) == android.app.AppOpsManager.MODE_ALLOWED

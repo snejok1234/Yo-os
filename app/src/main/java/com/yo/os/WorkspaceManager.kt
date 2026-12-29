@@ -12,6 +12,8 @@ import org.json.JSONObject
 data class WorkspaceConfig(
     val pageCount: Int = 2,
     val enabledModules: Set<String> = WorkspaceManager.defaultModules,
+    val moduleOrder: List<String> = WorkspaceManager.defaultModules.toList(),
+    val moduleSizes: Map<String, Int> = WorkspaceManager.defaultModules.associateWith { 1 },
     val gestures: Map<String, String> = WorkspaceManager.defaultGestures
 )
 
@@ -60,6 +62,12 @@ object WorkspaceManager {
             val modulesJson = json.optJSONArray("enabledModules") ?: JSONArray()
             val modules = (0 until modulesJson.length()).map { modulesJson.optString(it) }
                 .filter { it in moduleLabels.keys }.toSet()
+            val orderJson = json.optJSONArray("moduleOrder") ?: JSONArray()
+            val savedOrder = (0 until orderJson.length()).map { orderJson.optString(it) }
+                .filter { it in moduleLabels.keys }.distinct()
+            val order = savedOrder + moduleLabels.keys.filterNot { it in savedOrder }
+            val sizesJson = json.optJSONObject("moduleSizes") ?: JSONObject()
+            val sizes = moduleLabels.keys.associateWith { key -> sizesJson.optInt(key, 1).coerceIn(1, 2) }
             val gesturesJson = json.optJSONObject("gestures") ?: JSONObject()
             val gestures = defaultGestures.mapValues { (key, default) ->
                 gesturesJson.optString(key, default).takeIf { it in actionLabels.keys } ?: default
@@ -67,6 +75,8 @@ object WorkspaceManager {
             WorkspaceConfig(
                 pageCount = json.optInt("pageCount", 2).coerceIn(1, 12),
                 enabledModules = modules,
+                moduleOrder = order,
+                moduleSizes = sizes,
                 gestures = gestures
             )
         }.getOrDefault(WorkspaceConfig())
@@ -75,14 +85,21 @@ object WorkspaceManager {
     fun save(context: Context, config: WorkspaceConfig) {
         val modules = JSONArray()
         config.enabledModules.filter { it in moduleLabels.keys }.sorted().forEach(modules::put)
+        val order = JSONArray()
+        (config.moduleOrder.filter { it in moduleLabels.keys }.distinct() +
+            moduleLabels.keys.filterNot { it in config.moduleOrder }).forEach { order.put(it) }
+        val sizes = JSONObject()
+        moduleLabels.keys.forEach { key -> sizes.put(key, config.moduleSizes[key]?.coerceIn(1, 2) ?: 1) }
         val gestures = JSONObject()
         defaultGestures.keys.forEach { key ->
             gestures.put(key, config.gestures[key]?.takeIf { it in actionLabels.keys } ?: defaultGestures.getValue(key))
         }
         val json = JSONObject()
-            .put("schema", 1)
+            .put("schema", 2)
             .put("pageCount", config.pageCount.coerceIn(1, 12))
             .put("enabledModules", modules)
+            .put("moduleOrder", order)
+            .put("moduleSizes", sizes)
             .put("gestures", gestures)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(CONFIG, json.toString()).commit()) { "Не удалось сохранить рабочее пространство" }
