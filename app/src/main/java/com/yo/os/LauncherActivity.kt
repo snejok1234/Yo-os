@@ -109,7 +109,7 @@ class LauncherActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings }
+private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, ControlCenter }
 
 private data class SearchEngine(val name: String, val template: String)
 
@@ -200,6 +200,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             },
                             onCategoriesScreen = { screen = Screen.Categories },
                             onSettings = { screen = Screen.Settings },
+                            onControlCenter = { screen = Screen.ControlCenter },
                             onOpenAppLibrary = { openAppLibrary(Screen.Home) },
                             onOpenCategory = {
                                 selectedCategoryId = it
@@ -207,6 +208,12 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             }
                         )
                         Screen.Search -> SearchScreen(activity, apps)
+                        Screen.ControlCenter -> ControlCenterScreen(
+                            activity = activity,
+                            onBack = { screen = Screen.Home },
+                            onOpenApps = { openAppLibrary(Screen.ControlCenter) },
+                            onOpenSettings = { screen = Screen.Settings }
+                        )
                         Screen.Categories -> CategorySettings(
                             apps, categories, manager,
                             onBack = { screen = Screen.Home },
@@ -368,6 +375,7 @@ private fun HomeCategories(
     onAddPage: () -> Unit,
     onCategoriesScreen: () -> Unit,
     onSettings: () -> Unit,
+    onControlCenter: () -> Unit,
     onOpenAppLibrary: () -> Unit,
     onOpenCategory: (String) -> Unit
 ) {
@@ -458,6 +466,7 @@ private fun HomeCategories(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HudQuickAction("ПРИЛОЖЕНИЯ", Icons.Default.Apps, Modifier.weight(1f), onOpenAppLibrary)
             HudQuickAction("МОДУЛИ", Icons.Default.Category, Modifier.weight(1f), onCategoriesScreen)
+            HudQuickAction("ЦЕНТР", Icons.Default.Tune, Modifier.weight(1f), onControlCenter)
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
         Spacer(Modifier.height(5.dp))
@@ -530,6 +539,123 @@ private fun HomeCategories(
                         })
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlCenterScreen(
+    activity: LauncherActivity,
+    onBack: () -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val battery = remember {
+        activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
+    val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+    val status = battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == android.os.BatteryManager.BATTERY_STATUS_FULL
+    val power = battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+    val powerSource = when (power) {
+        android.os.BatteryManager.BATTERY_PLUGGED_AC -> "СЕТЕВОЙ АДАПТЕР"
+        android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+        android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> "БЕСПРОВОДНАЯ ЗАРЯДКА"
+        else -> if (charging) "ЗАРЯДКА" else "ОТ АККУМУЛЯТОРА"
+    }
+
+    fun openSystem(action: String) {
+        try {
+            activity.startActivity(Intent(action))
+        } catch (_: Exception) {
+            Toast.makeText(activity, "Этот раздел настроек недоступен", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
+            Column(Modifier.weight(1f)) {
+                Text("YO! / SYSTEM", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                Text("ЦЕНТР УПРАВЛЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            }
+            Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(23.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(15.dp))
+                .border(1.dp, YoGold.copy(alpha = 0.4f), RoundedCornerShape(15.dp))
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
+                CircularProgressIndicator(
+                    progress = { if (percent >= 0) percent / 100f else 0f },
+                    modifier = Modifier.fillMaxSize(),
+                    color = if (percent in 0..15) YoOrange else YoGold,
+                    trackColor = YoBorder,
+                    strokeWidth = 4.dp
+                )
+                Icon(Icons.Default.BatteryStd, null, tint = YoWhite, modifier = Modifier.size(25.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("ЭНЕРГИЯ УСТРОЙСТВА", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.2.sp)
+                Text(if (percent >= 0) "$percent%" else "НЕТ ДАННЫХ",
+                    color = YoWhite, fontSize = 25.sp, fontWeight = FontWeight.Light)
+                Text(powerSource, color = if (charging) YoGold else YoMuted, fontSize = 8.sp)
+            }
+            if (charging) Icon(Icons.Default.Bolt, null, tint = YoGold, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("БЫСТРЫЕ ПЕРЕХОДЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(9.dp))
+        val controls = listOf(
+            Triple("Wi-Fi и сеть", "android.settings.WIFI_SETTINGS", Icons.Default.Wifi),
+            Triple("Bluetooth", "android.settings.BLUETOOTH_SETTINGS", Icons.Default.Bluetooth),
+            Triple("Экран", "android.settings.DISPLAY_SETTINGS", Icons.Default.DisplaySettings),
+            Triple("Звук и вибрация", "android.settings.SOUND_SETTINGS", Icons.Default.VolumeUp),
+            Triple("Батарея", "android.settings.BATTERY_SAVER_SETTINGS", Icons.Default.BatteryChargingFull),
+            Triple("Приложения", "android.settings.APPLICATION_SETTINGS", Icons.Default.Apps)
+        )
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            items(controls) { item ->
+                Row(
+                    Modifier.fillMaxWidth().height(78.dp)
+                        .background(Color(0xE8151821), RoundedCornerShape(13.dp))
+                        .border(1.dp, YoBorder, RoundedCornerShape(13.dp))
+                        .clickable { openSystem(item.second) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(item.third, null, tint = YoGold, modifier = Modifier.size(23.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text(item.first, color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            OutlinedButton(onClick = onOpenApps, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Apps, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("ПРИЛОЖЕНИЯ")
+            }
+            Button(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Settings, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("СИСТЕМА")
             }
         }
     }
