@@ -1,4 +1,4 @@
-// YO! OS 2.1 compact HUD layout
+// YO! OS 2.3 customizable interface
 package com.yo.os
 
 import android.content.Context
@@ -46,11 +46,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -139,6 +141,12 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("background_style", 0).coerceIn(0, 2)
     ) }
+    var interfaceScale by remember {
+        mutableFloatStateOf(
+            activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                .getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
+        )
+    }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
     val apps = remember(appCatalogRevision) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
@@ -178,6 +186,13 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
             onSurface = YoWhite
         )
     ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(
+                density = baseDensity.density * interfaceScale,
+                fontScale = baseDensity.fontScale * interfaceScale
+            )
+        ) {
         val systemBackground = when (backgroundStyle) {
             1 -> Color(0xFF100D0C)
             2 -> Color(0xFF080D16)
@@ -265,6 +280,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             columns = columns,
                             homeColumns = homeColumns,
                             backgroundStyle = backgroundStyle,
+                            interfaceScale = interfaceScale,
                             categories = categories,
                             manager = manager,
                             onAccent = {
@@ -287,6 +303,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
                                     .edit().putInt("background_style", backgroundStyle).apply()
                             },
+                            onInterfaceScale = {
+                                interfaceScale = it.coerceIn(0.85f, 1.15f)
+                                activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                    .edit().putFloat("interface_scale", interfaceScale).apply()
+                            },
                             onCategories = { persist(it) },
                             onBack = { screen = Screen.Home }
                         )
@@ -304,6 +325,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1647,12 +1669,14 @@ private fun SettingsScreen(
             columns: Int,
             homeColumns: Int,
             backgroundStyle: Int,
+            interfaceScale: Float,
             categories: List<Category>,
             manager: CategoryManager,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
             onHomeColumns: (Int) -> Unit,
             onBackgroundStyle: (Int) -> Unit,
+            onInterfaceScale: (Float) -> Unit,
             onCategories: (List<Category>) -> Unit,
             onBack: () -> Unit
         ) {
@@ -1729,6 +1753,17 @@ private fun SettingsScreen(
                             FilterChip(selected = homeColumns == count, onClick = { onHomeColumns(count) }, label = { Text("$count") })
                         }
                     }
+                }
+                item {
+                    Text("INTERFACE SCALE / МАСШТАБ ИНТЕРФЕЙСА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Изменяет размер элементов и текста во всём интерфейсе.", color = YoMuted, fontSize = 10.sp)
+                    Text("${(interfaceScale * 100).toInt()}%", color = YoWhite, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = interfaceScale,
+                        onValueChange = onInterfaceScale,
+                        valueRange = 0.85f..1.15f,
+                        steps = 5
+                    )
                 }
                 item {
                     Text("BACKGROUND FIELD / ФОН СИСТЕМЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
