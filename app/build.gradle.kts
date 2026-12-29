@@ -12,8 +12,8 @@ android {
         applicationId = "com.yo.os"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.4"
+        versionCode = 15
+        versionName = "2.5"
     }
 
     signingConfigs {

@@ -1,12 +1,15 @@
 // YO! OS 2.3 customizable interface
 package com.yo.os
 
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -70,9 +73,78 @@ private val YoWhite = Color(0xFFF4F0E9)
 private val YoMuted = Color(0xFF89838A)
 
 class LauncherActivity : ComponentActivity() {
+    private val preferences by lazy { getSharedPreferences("yo_launcher", MODE_PRIVATE) }
+    private val widgetHost by lazy { AppWidgetHost(this, 0x594F) }
+
+    var widgetId by mutableIntStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
+        private set
+    private var pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    private val widgetConfiguration =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                ?: pendingWidgetId
+            if (result.resultCode == RESULT_OK) saveWidget(id)
+            else widgetHost.deleteAppWidgetId(id)
+        }
+
+    private val widgetPicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                ?: pendingWidgetId
+            if (result.resultCode != RESULT_OK || id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                widgetHost.deleteAppWidgetId(pendingWidgetId)
+                return@registerForActivityResult
+            }
+            val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+            if (provider?.configure != null) {
+                val configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                    .setComponent(provider.configure)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                widgetConfiguration.launch(configureIntent)
+            } else saveWidget(id)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetId = preferences.getInt("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
         setContent { YoLauncherTheme(this) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        widgetHost.startListening()
+    }
+
+    override fun onStop() {
+        widgetHost.stopListening()
+        super.onStop()
+    }
+
+    fun openWidgetPicker() {
+        pendingWidgetId = widgetHost.allocateAppWidgetId()
+        widgetPicker.launch(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+        )
+    }
+
+    fun removeWidget() {
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetHost.deleteAppWidgetId(widgetId)
+            saveWidget(AppWidgetManager.INVALID_APPWIDGET_ID)
+        }
+    }
+
+    fun createWidgetView(): View? {
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId) ?: return null
+        return widgetHost.createView(this, widgetId, provider).apply { setAppWidget(widgetId, provider) }
+    }
+
+    private fun saveWidget(id: Int) {
+        widgetId = id
+        preferences.edit().putInt("widget_id", id).apply()
     }
     fun launchApp(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -207,6 +279,8 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         Screen.Home -> HomeCategories(
                             activity, apps, categories, homeColumns, selectedPage, editMode,
                             accent = Color(accentArgb),
+                            widgetId = activity.widgetId,
+                            onAddWidget = { activity.openWidgetPicker() },
                             onPage = { selectedPage = it.coerceAtLeast(0) },
                             onEdit = { editMode = it },
                             onCategories = { persist(it) },
@@ -289,6 +363,9 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             interfaceScale = interfaceScale,
                             categories = categories,
                             manager = manager,
+                            widgetId = activity.widgetId,
+                            onAddWidget = { activity.openWidgetPicker() },
+                            onRemoveWidget = { activity.removeWidget() },
                             onAccent = {
                                 accentArgb = it
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
@@ -406,6 +483,8 @@ private fun HomeCategories(
     selectedPage: Int,
     editMode: Boolean,
     accent: Color,
+    widgetId: Int,
+    onAddWidget: () -> Unit,
     onPage: (Int) -> Unit,
     onEdit: (Boolean) -> Unit,
     onCategories: (List<Category>) -> Unit,
@@ -522,6 +601,22 @@ private fun HomeCategories(
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
         Spacer(Modifier.height(5.dp))
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val widgetView = remember(widgetId) { activity.createWidgetView() }
+            if (widgetView != null) {
+                AndroidView(
+                    factory = { widgetView },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 210.dp)
+                        .padding(vertical = 3.dp)
+                )
+            }
+        } else {
+            TextButton(onClick = onAddWidget, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                Icon(Icons.Default.Widgets, null, tint = YoGold, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ", color = YoMuted, fontSize = 8.sp)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -1793,6 +1888,9 @@ private fun SettingsScreen(
             interfaceScale: Float,
             categories: List<Category>,
             manager: CategoryManager,
+            widgetId: Int,
+            onAddWidget: () -> Unit,
+            onRemoveWidget: () -> Unit,
             onBackupRestored: () -> Unit,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
@@ -1920,6 +2018,20 @@ private fun SettingsScreen(
                                 Text(label, color = YoWhite, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                 if (backgroundStyle == value) Text("АКТИВЕН", color = YoGold, fontSize = 7.sp)
                             }
+                        }
+                    }
+                }
+                item {
+                    Text("ANDROID WIDGET / ВИДЖЕТ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text(
+                        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) "На главном экране пока нет виджета."
+                        else "Виджет подключён. Его размер и содержание контролирует приложение-поставщик.",
+                        color = YoMuted, fontSize = 10.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onAddWidget) { Text(if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) "ДОБАВИТЬ" else "ЗАМЕНИТЬ") }
+                        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            OutlinedButton(onClick = onRemoveWidget) { Text("УДАЛИТЬ") }
                         }
                     }
                 }
