@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -321,6 +322,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 homeColumns = prefs.getInt("home_columns", 2).coerceIn(1, 5)
                                 backgroundStyle = prefs.getInt("background_style", 0).coerceIn(0, 2)
                                 interfaceScale = prefs.getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
+                                screen = Screen.Home
                             },
                             onBack = { screen = Screen.Home }
                         )
@@ -468,6 +470,21 @@ private fun HomeCategories(
         )
         Row(
             Modifier.fillMaxWidth().height(66.dp)
+                .pointerInput(selectedPage, maxPage) {
+                    var dragDistance = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            dragDistance += amount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (dragDistance < -60f && selectedPage < maxPage) onPage(selectedPage + 1)
+                            else if (dragDistance > 60f && selectedPage > 0) onPage(selectedPage - 1)
+                            dragDistance = 0f
+                        },
+                        onDragCancel = { dragDistance = 0f }
+                    )
+                }
                 .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -728,7 +745,7 @@ private fun NotificationFeedScreen(activity: LauncherActivity, onBack: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
             Column(Modifier.weight(1f)) {
-                Text("YO! / NOTIFICATION ARCHIVE", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.4.sp)
+                Text("YO! / NOTIFICATION FEED", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.4.sp)
                 Text("УВЕДОМЛЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
             Text("${notifications.size}", color = YoWhite, fontSize = 13.sp)
@@ -1793,7 +1810,7 @@ private fun SettingsScreen(
                         activity.contentResolver.openOutputStream(uri)?.use {
                             it.write(AppBackupManager.exportJson(activity).toByteArray())
                         }
-                        Toast.makeText(activity, "Конфигурация экспортирована", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, "Резервная копия экспортирована", Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
                         Toast.makeText(activity, "Ошибка экспорта", Toast.LENGTH_SHORT).show()
                     }
@@ -1924,7 +1941,7 @@ private fun SettingsScreen(
                     Text("Сохраняются категории, оформление, сетки, масштаб и настройки погоды. Уведомления не копируются.", color = YoMuted, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { exportLauncher.launch("yo-os-categories.json") }) {
+                        Button(onClick = { exportLauncher.launch("yo-os-backup.json") }) {
                             Text("ЭКСПОРТ")
                         }
                         OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {

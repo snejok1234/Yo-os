@@ -6,6 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class YoNotificationListenerService : NotificationListenerService() {
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        activeNotifications.orEmpty().forEach { onNotificationPosted(it) }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
         val extras = sbn.notification.extras
