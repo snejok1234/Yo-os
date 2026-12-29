@@ -131,6 +131,10 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("columns", 2).coerceIn(1, 5)
     ) }
+    var backgroundStyle by remember { mutableIntStateOf(
+        activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+            .getInt("background_style", 0).coerceIn(0, 2)
+    ) }
     var appCatalogRevision by remember { mutableIntStateOf(0) }
     val apps = remember(appCatalogRevision) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
@@ -170,8 +174,13 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
             onSurface = YoWhite
         )
     ) {
-        Box(Modifier.fillMaxSize().background(YoInk)) {
-            TechnicalBackground(Color(accentArgb))
+        val systemBackground = when (backgroundStyle) {
+            1 -> Color(0xFF100D0C)
+            2 -> Color(0xFF080D16)
+            else -> YoInk
+        }
+        Box(Modifier.fillMaxSize().background(systemBackground)) {
+            TechnicalBackground(Color(accentArgb), backgroundStyle)
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (screen) {
@@ -243,6 +252,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             activity,
                             accent = Color(accentArgb),
                             columns = columns,
+                            backgroundStyle = backgroundStyle,
                             categories = categories,
                             manager = manager,
                             onAccent = {
@@ -254,6 +264,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 columns = it
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
                                     .edit().putInt("columns", it).apply()
+                            },
+                            onBackgroundStyle = {
+                                backgroundStyle = it.coerceIn(0, 2)
+                                activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                    .edit().putInt("background_style", backgroundStyle).apply()
                             },
                             onCategories = { persist(it) },
                             onBack = { screen = Screen.Home }
@@ -277,22 +292,35 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
 }
 
 @Composable
-private fun TechnicalBackground(accent: Color) {
+private fun TechnicalBackground(accent: Color, style: Int) {
     val transition = rememberInfiniteTransition(label = "spark-field")
     val drift by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "spark-drift"
     )
+    val gridColor = when (style) {
+        1 -> Color(0xFF493024)
+        2 -> Color(0xFF203A59)
+        else -> Color(0xFF342A22)
+    }
+    val sparkColor = when (style) {
+        1 -> Color(0xFFFF9B61)
+        2 -> Color(0xFF70B9FF)
+        else -> YoOrange
+    }
+    val coreColor = when (style) {
+        1 -> Color(0xFFFFB477)
+        2 -> Color(0xFF8ACBFF)
+        else -> YoGold
+    }
     Canvas(Modifier.fillMaxSize()) {
-        // Very subtle celestial grid, almost lost in the darkness.
         val step = 52f
         var x = 0f
         while (x < size.width) {
-            drawLine(Color(0xFF211D20).copy(alpha = 0.38f), Offset(x, 0f), Offset(x, size.height), 0.5f)
+            drawLine(gridColor.copy(alpha = 0.38f), Offset(x, 0f), Offset(x, size.height), 0.5f)
             x += step
         }
-        // A deterministic field of drifting amber sparks.
         for (i in 0 until 34) {
             val seedX = ((i * 73) % 997) / 997f
             val seedY = ((i * 137) % 991) / 991f
@@ -300,18 +328,18 @@ private fun TechnicalBackground(accent: Color) {
             val pulse = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin((drift * 6.283f) + i))
             val radius = if (i % 7 == 0) 2.2f else 0.9f + (i % 3) * 0.35f
             drawCircle(
-                color = if (i % 5 == 0) YoGold.copy(alpha = 0.72f * pulse) else YoOrange.copy(alpha = 0.48f * pulse),
+                color = if (i % 5 == 0) coreColor.copy(alpha = 0.72f * pulse) else sparkColor.copy(alpha = 0.48f * pulse),
                 radius = radius,
                 center = Offset(seedX * size.width, y * size.height)
             )
             if (i % 7 == 0) {
                 val center = Offset(seedX * size.width, y * size.height)
-                drawLine(YoGold.copy(alpha = 0.24f * pulse), Offset(center.x - 5f, center.y), Offset(center.x + 5f, center.y), 0.8f)
-                drawLine(YoGold.copy(alpha = 0.24f * pulse), Offset(center.x, center.y - 5f), Offset(center.x, center.y + 5f), 0.8f)
+                drawLine(coreColor.copy(alpha = 0.24f * pulse), Offset(center.x - 5f, center.y), Offset(center.x + 5f, center.y), 0.8f)
+                drawLine(coreColor.copy(alpha = 0.24f * pulse), Offset(center.x, center.y - 5f), Offset(center.x, center.y + 5f), 0.8f)
             }
         }
-        drawLine(YoGold.copy(alpha = 0.75f), Offset(0f, 0f), Offset(46f, 0f), 2f)
-        drawLine(YoOrange.copy(alpha = 0.7f), Offset(size.width - 46f, size.height), Offset(size.width, size.height), 2f)
+        drawLine(accent.copy(alpha = 0.75f), Offset(0f, 0f), Offset(46f, 0f), 2f)
+        drawLine(sparkColor.copy(alpha = 0.7f), Offset(size.width - 46f, size.height), Offset(size.width, size.height), 2f)
     }
 }
 
@@ -1481,10 +1509,12 @@ private fun SettingsScreen(
             activity: LauncherActivity,
             accent: Color,
             columns: Int,
+            backgroundStyle: Int,
             categories: List<Category>,
             manager: CategoryManager,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
+            onBackgroundStyle: (Int) -> Unit,
             onCategories: (List<Category>) -> Unit,
             onBack: () -> Unit
         ) {
@@ -1549,6 +1579,40 @@ private fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (1..5).forEach { count ->
                             FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
+                        }
+                    }
+                }
+                item {
+                    Text("BACKGROUND FIELD / ФОН СИСТЕМЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Выбери атмосферу рабочего пространства. Настройка сохраняется автоматически.",
+                        color = YoMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    val backgrounds = listOf(
+                        Triple(0, "VOID", Color(0xFF08090D)),
+                        Triple(1, "EMBER", Color(0xFF100D0C)),
+                        Triple(2, "ECLIPSE", Color(0xFF080D16))
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        backgrounds.forEach { (value, label, swatch) ->
+                            Column(
+                                Modifier.weight(1f).background(swatch, RoundedCornerShape(11.dp))
+                                    .border(if (backgroundStyle == value) 2.dp else 1.dp,
+                                        if (backgroundStyle == value) YoGold else YoBorder,
+                                        RoundedCornerShape(11.dp))
+                                    .clickable { onBackgroundStyle(value) }
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(Modifier.size(24.dp).background(
+                                    when (value) {
+                                        1 -> Color(0xFFFF9B61)
+                                        2 -> Color(0xFF70B9FF)
+                                        else -> YoGold
+                                    }, CircleShape))
+                                Spacer(Modifier.height(6.dp))
+                                Text(label, color = YoWhite, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                if (backgroundStyle == value) Text("АКТИВЕН", color = YoGold, fontSize = 7.sp)
+                            }
                         }
                     }
                 }
