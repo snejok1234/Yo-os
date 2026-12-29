@@ -1,3 +1,11 @@
+## YO! OS 3.0
+
+- Modular home dashboard with independently enabled/disabled music, calendar, weather, battery and usage modules.
+- Configurable module order and compact/wide layouts; category pages remain available alongside the information dashboard.
+- User-configurable swipe, double-tap and long-press actions.
+- Multiple Android App Widgets can be added to the home screen and removed independently.
+- Backup schema 3 validates all settings before restore and rolls back preference changes if a write fails. Android widget IDs and system permissions remain device-specific.
+
 # YO! OS 3.0
 
 Android Launcher на Kotlin и Jetpack Compose с тёмным HUD-интерфейсом и модульной информационной панелью.

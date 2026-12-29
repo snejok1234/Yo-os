@@ -79,8 +79,9 @@ class LauncherActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("yo_launcher", MODE_PRIVATE) }
     private val widgetHost by lazy { AppWidgetHost(this, 0x594F) }
 
-    var widgetId by mutableIntStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
+    var widgetIds by mutableStateOf<List<Int>>(emptyList())
         private set
+    val widgetId: Int get() = widgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
     var appRefreshVersion by mutableIntStateOf(0)
         private set
     private var pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -112,7 +113,19 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        widgetId = preferences.getInt("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
+        val savedIds = runCatching {
+            val array = org.json.JSONArray(preferences.getString("widget_ids_json", "[]") ?: "[]")
+            (0 until array.length()).map { array.optInt(it, AppWidgetManager.INVALID_APPWIDGET_ID) }
+                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID &&
+                    AppWidgetManager.getInstance(this).getAppWidgetInfo(it) != null }
+        }.getOrDefault(emptyList())
+        val legacyId = preferences.getInt("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
+        widgetIds = (savedIds.ifEmpty {
+            if (legacyId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+                AppWidgetManager.getInstance(this).getAppWidgetInfo(legacyId) != null) listOf(legacyId)
+            else emptyList()
+        }).distinct()
+        persistWidgetIds(widgetIds)
         setContent { YoLauncherTheme(this) }
     }
 
@@ -139,22 +152,30 @@ class LauncherActivity : ComponentActivity() {
         )
     }
 
-    fun removeWidget() {
-        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            widgetHost.deleteAppWidgetId(widgetId)
-            saveWidget(AppWidgetManager.INVALID_APPWIDGET_ID)
-        }
+    fun removeWidget(id: Int) {
+        if (id !in widgetIds) return
+        widgetHost.deleteAppWidgetId(id)
+        persistWidgetIds(widgetIds.filterNot { it == id })
     }
 
-    fun createWidgetView(): View? {
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId) ?: return null
-        return widgetHost.createView(this, widgetId, provider).apply { setAppWidget(widgetId, provider) }
+    fun createWidgetView(id: Int): View? {
+        if (id !in widgetIds) return null
+        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(id) ?: return null
+        return widgetHost.createView(this, id, provider).apply { setAppWidget(id, provider) }
     }
 
     private fun saveWidget(id: Int) {
-        widgetId = id
-        preferences.edit().putInt("widget_id", id).apply()
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        persistWidgetIds((widgetIds + id).distinct())
+    }
+
+    private fun persistWidgetIds(ids: List<Int>) {
+        widgetIds = ids.distinct()
+        val encoded = org.json.JSONArray().apply { widgetIds.forEach(::put) }
+        preferences.edit()
+            .putString("widget_ids_json", encoded.toString())
+            .putInt("widget_id", widgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID)
+            .apply()
     }
     fun launchApp(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -319,9 +340,10 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         Screen.Home -> HomeCategories(
                             activity, apps, categories, homeColumns, selectedPage, editMode,
                             accent = Color(accentArgb),
-                            widgetId = activity.widgetId,
+                            widgetIds = activity.widgetIds,
                             animationsEnabled = animationsEnabled,
                             onAddWidget = { activity.openWidgetPicker() },
+                            onRemoveWidget = { activity.removeWidget(it) },
                             workspace = workspace,
                             onWorkspace = { persistWorkspace(it) },
                             onGesture = { gesture ->
@@ -437,9 +459,9 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             animationsEnabled = animationsEnabled,
                             categories = categories,
                             manager = manager,
-                            widgetId = activity.widgetId,
+                            widgetIds = activity.widgetIds,
                             onAddWidget = { activity.openWidgetPicker() },
-                            onRemoveWidget = { activity.removeWidget() },
+                            onRemoveWidget = { activity.removeWidget(it) },
                             onGestures = { screen = Screen.GestureSettings },
                             onAccent = {
                                 accentArgb = it
@@ -579,9 +601,10 @@ private fun HomeCategories(
     selectedPage: Int,
     editMode: Boolean,
     accent: Color,
-    widgetId: Int,
+    widgetIds: List<Int>,
     animationsEnabled: Boolean,
     onAddWidget: () -> Unit,
+    onRemoveWidget: (Int) -> Unit,
     workspace: WorkspaceConfig,
     onWorkspace: (WorkspaceConfig) -> Unit,
     onGesture: (String) -> Unit,
@@ -623,7 +646,10 @@ private fun HomeCategories(
         if (level >= 0 && scale > 0) level * 100 / scale else -1
     } ?: -1
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)
+            .pointerInput(editMode) { detectTapGestures(onLongPress = { onGesture("long_press") }) }
+    ) {
         Row(
             Modifier.fillMaxWidth().height(76.dp)
                 .pointerInput(Unit) {
@@ -724,24 +750,35 @@ private fun HomeCategories(
             HudQuickAction("НАСТРОЙКИ", Icons.Default.Settings, Modifier.weight(1f), onSettings)
         }
         Spacer(Modifier.height(5.dp))
-        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val widgetView = remember(widgetId) { activity.createWidgetView() }
+        widgetIds.forEach { id ->
+            val widgetView = remember(id) { activity.createWidgetView(id) }
             if (widgetView != null) {
-                AndroidView(
-                    factory = { widgetView },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 210.dp)
-                        .padding(vertical = 3.dp)
-                )
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                        .background(Color(0xFF10131A), RoundedCornerShape(10.dp))
+                        .border(1.dp, YoBorder, RoundedCornerShape(10.dp))
+                ) {
+                    AndroidView(
+                        factory = { widgetView },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 240.dp)
+                    )
+                    if (editMode) {
+                        TextButton(
+                            onClick = { onRemoveWidget(id) },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text("УДАЛИТЬ ВИДЖЕТ", color = YoOrange, fontSize = 8.sp) }
+                    }
+                }
             }
-        } else {
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onAddWidget, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                Icon(Icons.Default.Widgets, null, tint = YoGold, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ", color = YoMuted, fontSize = 8.sp)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
-            .pointerInput(editMode) { detectTapGestures(onLongPress = { onGesture("long_press") }) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("MODULES", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
@@ -2354,9 +2391,9 @@ private fun SettingsScreen(
             animationsEnabled: Boolean,
             categories: List<Category>,
             manager: CategoryManager,
-            widgetId: Int,
+            widgetIds: List<Int>,
             onAddWidget: () -> Unit,
-            onRemoveWidget: () -> Unit,
+            onRemoveWidget: (Int) -> Unit,
             onGestures: () -> Unit,
             onBackupRestored: () -> Unit,
             onAccent: (Int) -> Unit,
@@ -2524,16 +2561,27 @@ private fun SettingsScreen(
                     }
                 }
                 item {
-                    Text("ANDROID WIDGET / ВИДЖЕТ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("ANDROID WIDGETS / ВИДЖЕТЫ ANDROID", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Text(
-                        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) "На главном экране пока нет виджета."
-                        else "Виджет подключён. Его размер и содержание контролирует приложение-поставщик.",
+                        if (widgetIds.isEmpty()) "На рабочем столе пока нет Android-виджетов."
+                        else "Подключено: ${widgetIds.size}. Можно добавить несколько виджетов и удалять их по отдельности в режиме редактирования рабочего стола.",
                         color = YoMuted, fontSize = 10.sp
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onAddWidget) { Text(if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) "ДОБАВИТЬ" else "ЗАМЕНИТЬ") }
-                        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                            OutlinedButton(onClick = onRemoveWidget) { Text("УДАЛИТЬ") }
+                    Button(onClick = onAddWidget, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ")
+                    }
+                    widgetIds.forEachIndexed { index, id ->
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF10131A), RoundedCornerShape(9.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("ВИДЖЕТ ${index + 1}", color = YoWhite, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRemoveWidget(id) }) {
+                                Text("УДАЛИТЬ", color = YoOrange, fontSize = 8.sp)
+                            }
                         }
                     }
                 }
