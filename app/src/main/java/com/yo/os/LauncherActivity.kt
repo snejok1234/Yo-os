@@ -111,7 +111,7 @@ class LauncherActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, ControlCenter }
+private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, ControlCenter, Notifications }
 
 private data class SearchEngine(val name: String, val template: String)
 
@@ -227,7 +227,12 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             activity = activity,
                             onBack = { screen = Screen.Home },
                             onOpenApps = { openAppLibrary(Screen.ControlCenter) },
-                            onOpenSettings = { screen = Screen.Settings }
+                            onOpenSettings = { screen = Screen.Settings },
+                            onOpenNotifications = { screen = Screen.Notifications }
+                        )
+                        Screen.Notifications -> NotificationFeedScreen(
+                            activity = activity,
+                            onBack = { screen = Screen.ControlCenter }
                         )
                         Screen.Categories -> CategorySettings(
                             apps, categories, manager,
@@ -309,6 +314,14 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                     .edit().putFloat("interface_scale", interfaceScale).apply()
                             },
                             onCategories = { persist(it) },
+                            onBackupRestored = {
+                                val prefs = activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                accentArgb = prefs.getInt("accent", 0xFFA855F7.toInt())
+                                columns = prefs.getInt("columns", 2).coerceIn(1, 5)
+                                homeColumns = prefs.getInt("home_columns", 2).coerceIn(1, 5)
+                                backgroundStyle = prefs.getInt("background_style", 0).coerceIn(0, 2)
+                                interfaceScale = prefs.getFloat("interface_scale", 1f).coerceIn(0.85f, 1.15f)
+                            },
                             onBack = { screen = Screen.Home }
                         )
                     }
@@ -571,7 +584,8 @@ private fun ControlCenterScreen(
     activity: LauncherActivity,
     onBack: () -> Unit,
     onOpenApps: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenNotifications: () -> Unit
 ) {
     val battery = remember {
         activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -644,7 +658,8 @@ private fun ControlCenterScreen(
             Triple("Экран", "android.settings.DISPLAY_SETTINGS", Icons.Default.DisplaySettings),
             Triple("Звук и вибрация", "android.settings.SOUND_SETTINGS", Icons.Default.VolumeUp),
             Triple("Батарея", "android.settings.BATTERY_SAVER_SETTINGS", Icons.Default.BatteryChargingFull),
-            Triple("Приложения", "android.settings.APPLICATION_SETTINGS", Icons.Default.Apps)
+            Triple("Приложения", "android.settings.APPLICATION_SETTINGS", Icons.Default.Apps),
+            Triple("Уведомления", "YO_NOTIFICATIONS", Icons.Default.Notifications)
         )
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -658,7 +673,7 @@ private fun ControlCenterScreen(
                     Modifier.fillMaxWidth().height(78.dp)
                         .background(Color(0xE8151821), RoundedCornerShape(13.dp))
                         .border(1.dp, YoBorder, RoundedCornerShape(13.dp))
-                        .clickable { openSystem(item.second) }
+                        .clickable { if (item.second == "YO_NOTIFICATIONS") onOpenNotifications() else openSystem(item.second) }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -678,6 +693,95 @@ private fun ControlCenterScreen(
                 Icon(Icons.Default.Settings, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("СИСТЕМА")
+            }
+        }
+    }
+}
+
+private data class YoNotification(
+    val key: String, val packageName: String, val title: String, val text: String, val postedAt: Long
+)
+
+@Composable
+private fun NotificationFeedScreen(activity: LauncherActivity, onBack: () -> Unit) {
+    var notifications by remember { mutableStateOf(emptyList<YoNotification>()) }
+    var hasAccess by remember { mutableStateOf(false) }
+    val prefs = remember { activity.getSharedPreferences("yo_notifications", Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            hasAccess = android.provider.Settings.Secure.getString(
+                activity.contentResolver, "enabled_notification_listeners"
+            )?.contains(activity.packageName) == true
+            notifications = runCatching {
+                val array = org.json.JSONArray(prefs.getString("items_json", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    YoNotification(item.optString("key"), item.optString("packageName"),
+                        item.optString("title").ifBlank { item.optString("packageName") },
+                        item.optString("text"), item.optLong("postedAt"))
+                }.sortedByDescending { it.postedAt }
+            }.getOrDefault(emptyList())
+            kotlinx.coroutines.delay(1200)
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
+            Column(Modifier.weight(1f)) {
+                Text("YO! / NOTIFICATION ARCHIVE", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.4.sp)
+                Text("УВЕДОМЛЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            }
+            Text("${notifications.size}", color = YoWhite, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
+            .border(1.dp, YoGold.copy(alpha = 0.35f), RoundedCornerShape(13.dp)).padding(12.dp)) {
+            Text(if (hasAccess) "ДОСТУП К УВЕДОМЛЕНИЯМ ВКЛЮЧЁН" else "ТРЕБУЕТСЯ ДОСТУП К УВЕДОМЛЕНИЯМ",
+                color = if (hasAccess) YoGold else YoOrange, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Лента хранит локально только заголовок и краткий текст последних уведомлений. Доступ можно отозвать в настройках Android.",
+                color = YoMuted, fontSize = 10.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    runCatching { activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                        .onFailure { Toast.makeText(activity, "Не удалось открыть настройки доступа", Toast.LENGTH_SHORT).show() }
+                }) { Text(if (hasAccess) "НАСТРОЙКИ ДОСТУПА" else "ВКЛЮЧИТЬ ДОСТУП") }
+                OutlinedButton(onClick = {
+                    prefs.edit().remove("items_json").apply()
+                    notifications = emptyList()
+                }, enabled = notifications.isNotEmpty()) { Text("ОЧИСТИТЬ") }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (!hasAccess) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("После предоставления доступа новые уведомления появятся здесь.", color = YoMuted,
+                    fontSize = 11.sp, textAlign = TextAlign.Center)
+            }
+        } else if (notifications.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Новых уведомлений нет.", color = YoMuted, fontSize = 11.sp)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(notifications, key = { it.key }) { item ->
+                    Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(12.dp))
+                        .border(1.dp, YoBorder, RoundedCornerShape(12.dp))
+                        .clickable { activity.launchApp(item.packageName) }.padding(12.dp)) {
+                        Text(item.title, color = YoWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (item.text.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(item.text, color = YoMuted, fontSize = 10.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(item.packageName + "  •  " +
+                            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.postedAt)),
+                            color = YoGold.copy(alpha = 0.75f), fontSize = 8.sp)
+                    }
+                }
             }
         }
     }
@@ -1672,6 +1776,7 @@ private fun SettingsScreen(
             interfaceScale: Float,
             categories: List<Category>,
             manager: CategoryManager,
+            onBackupRestored: () -> Unit,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
             onHomeColumns: (Int) -> Unit,
@@ -1686,7 +1791,7 @@ private fun SettingsScreen(
                 if (uri != null) {
                     try {
                         activity.contentResolver.openOutputStream(uri)?.use {
-                            it.write(manager.exportJson(categories).toByteArray())
+                            it.write(AppBackupManager.exportJson(activity).toByteArray())
                         }
                         Toast.makeText(activity, "Конфигурация экспортирована", Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
@@ -1701,8 +1806,10 @@ private fun SettingsScreen(
                     try {
                         val json = activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                             ?: throw IllegalArgumentException("Cannot read file")
-                        onCategories(manager.importJson(json))
-                        Toast.makeText(activity, "Конфигурация импортирована", Toast.LENGTH_SHORT).show()
+                        val restoredCategories = AppBackupManager.restore(activity, json, manager)
+                        onCategories(restoredCategories)
+                        onBackupRestored()
+                        Toast.makeText(activity, "Резервная копия YO! OS восстановлена", Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
                         Toast.makeText(activity, "Неверный файл конфигурации", Toast.LENGTH_SHORT).show()
                     }
@@ -1813,7 +1920,8 @@ private fun SettingsScreen(
                     }, enabled = weatherCity.isNotBlank()) { Text("СОХРАНИТЬ ГОРОД") }
                 }
                 item {
-                    Text("DATA CORE / РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("DATA CORE / ПОЛНАЯ РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Сохраняются категории, оформление, сетки, масштаб и настройки погоды. Уведомления не копируются.", color = YoMuted, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { exportLauncher.launch("yo-os-categories.json") }) {
@@ -1827,7 +1935,7 @@ private fun SettingsScreen(
                 item {
                     Text("ANDROID LIMITATIONS / ОГРАНИЧЕНИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Text(
-                        "Погода требует виджет или внешний источник данных. Экран блокировки и системная шторка заменяются только системными компонентами Android.",
+                        "YO! OS не подменяет системную шторку и экран блокировки. Для ленты уведомлений отдельно включается доступ к уведомлениям; системные переключатели открывают соответствующие настройки Android.",
                         color = YoWhite,
                         fontSize = 11.sp
                     )

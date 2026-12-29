@@ -1,0 +1,70 @@
+package com.yo.os
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Portable local backup for YO! OS settings. Notification contents and Android permissions are excluded. */
+object AppBackupManager {
+    private val preferenceFiles = listOf("yo_launcher", "yo_categories", "yo_weather")
+
+    fun exportJson(context: Context): String {
+        val root = JSONObject().put("format", "yo-os-backup").put("schema", 1)
+            .put("createdAt", System.currentTimeMillis())
+        val allPreferences = JSONObject()
+        preferenceFiles.forEach { fileName ->
+            val values = context.getSharedPreferences(fileName, Context.MODE_PRIVATE).all
+            val encoded = JSONObject()
+            values.forEach entryLoop@{ (key, value) ->
+                if (key == "widget_id") return@entryLoop
+                val entry = JSONObject()
+                when (value) {
+                    is String -> entry.put("type", "string").put("value", value)
+                    is Int -> entry.put("type", "int").put("value", value)
+                    is Long -> entry.put("type", "long").put("value", value)
+                    is Float -> entry.put("type", "float").put("value", value.toDouble())
+                    is Boolean -> entry.put("type", "boolean").put("value", value)
+                    is Set<*> -> entry.put("type", "string_set").put("value",
+                        JSONArray(value.filterIsInstance<String>()))
+                    else -> return@entryLoop
+                }
+                encoded.put(key, entry)
+            }
+            allPreferences.put(fileName, encoded)
+        }
+        root.put("preferences", allPreferences)
+        return root.toString(2)
+    }
+
+    fun restore(context: Context, json: String, manager: CategoryManager): List<Category> {
+        val root = JSONObject(json)
+        require(root.optString("format") == "yo-os-backup") { "Это не резервная копия YO! OS" }
+        require(root.optInt("schema") == 1) { "Неподдерживаемая версия резервной копии" }
+        val preferences = root.optJSONObject("preferences")
+            ?: throw IllegalArgumentException("В резервной копии нет настроек")
+        preferenceFiles.forEach { fileName ->
+            val encoded = preferences.optJSONObject(fileName) ?: return@forEach
+            val editor = context.getSharedPreferences(fileName, Context.MODE_PRIVATE).edit().clear()
+            val keys = encoded.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val entry = encoded.optJSONObject(key) ?: continue
+                val value = entry.opt("value")
+                when (entry.optString("type")) {
+                    "string" -> editor.putString(key, value as? String ?: "")
+                    "int" -> editor.putInt(key, (value as? Number)?.toInt() ?: 0)
+                    "long" -> editor.putLong(key, (value as? Number)?.toLong() ?: 0L)
+                    "float" -> editor.putFloat(key, (value as? Number)?.toFloat() ?: 0f)
+                    "boolean" -> editor.putBoolean(key, value as? Boolean ?: false)
+                    "string_set" -> {
+                        val array = value as? JSONArray ?: JSONArray()
+                        val set = (0 until array.length()).map { array.optString(it) }.toSet()
+                        editor.putStringSet(key, set)
+                    }
+                }
+            }
+            check(editor.commit()) { "Не удалось восстановить настройки $fileName" }
+        }
+        return manager.load(emptyList())
+    }
+}
