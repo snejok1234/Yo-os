@@ -131,6 +131,10 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("columns", 2).coerceIn(1, 5)
     ) }
+    var homeColumns by remember { mutableIntStateOf(
+        activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+            .getInt("home_columns", 2).coerceIn(1, 5)
+    ) }
     var backgroundStyle by remember { mutableIntStateOf(
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("background_style", 0).coerceIn(0, 2)
@@ -185,7 +189,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                 Box(Modifier.weight(1f)) {
                     when (screen) {
                         Screen.Home -> HomeCategories(
-                            activity, apps, categories, columns, selectedPage, editMode,
+                            activity, apps, categories, homeColumns, selectedPage, editMode,
                             accent = Color(accentArgb),
                             onPage = { selectedPage = it.coerceAtLeast(0) },
                             onEdit = { editMode = it },
@@ -252,6 +256,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             activity,
                             accent = Color(accentArgb),
                             columns = columns,
+                            homeColumns = homeColumns,
                             backgroundStyle = backgroundStyle,
                             categories = categories,
                             manager = manager,
@@ -264,6 +269,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                                 columns = it
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
                                     .edit().putInt("columns", it).apply()
+                            },
+                            onHomeColumns = {
+                                homeColumns = it
+                                activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                    .edit().putInt("home_columns", it).apply()
                             },
                             onBackgroundStyle = {
                                 backgroundStyle = it.coerceIn(0, 2)
@@ -1509,11 +1519,13 @@ private fun SettingsScreen(
             activity: LauncherActivity,
             accent: Color,
             columns: Int,
+            homeColumns: Int,
             backgroundStyle: Int,
             categories: List<Category>,
             manager: CategoryManager,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
+            onHomeColumns: (Int) -> Unit,
             onBackgroundStyle: (Int) -> Unit,
             onCategories: (List<Category>) -> Unit,
             onBack: () -> Unit
@@ -1574,11 +1586,21 @@ private fun SettingsScreen(
                     }
                 }
                 item {
-                    Text("LAYOUT GRID / СЕТКА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("APP DRAWER GRID / СЕТКА ПРИЛОЖЕНИЙ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (1..5).forEach { count ->
                             FilterChip(selected = columns == count, onClick = { onColumns(count) }, label = { Text("$count") })
+                        }
+                    }
+                }
+                item {
+                    Text("HOME GRID / СЕТКА РАБОЧЕГО СТОЛА", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Отдельно от сетки библиотеки приложений.", color = YoMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..5).forEach { count ->
+                            FilterChip(selected = homeColumns == count, onClick = { onHomeColumns(count) }, label = { Text("$count") })
                         }
                     }
                 }
