@@ -1,4 +1,4 @@
-// YO! OS 2.3 customizable interface
+// YO! OS 2.6 customizable Android launcher
 package com.yo.os
 
 import android.appwidget.AppWidgetHost
