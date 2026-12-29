@@ -1,0 +1,90 @@
+package com.yo.os
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Persistent model for the modular YO! OS workspace.
+ * Module keys are stable identifiers so future releases can add modules without
+ * changing the user's existing layout.
+ */
+data class WorkspaceConfig(
+    val pageCount: Int = 2,
+    val enabledModules: Set<String> = WorkspaceManager.defaultModules,
+    val gestures: Map<String, String> = WorkspaceManager.defaultGestures
+)
+
+object WorkspaceManager {
+    private const val PREFS = "yo_workspace"
+    private const val CONFIG = "config_json"
+
+    val defaultModules = linkedSetOf("music", "calendar", "weather", "battery", "usage")
+    val moduleLabels = linkedMapOf(
+        "music" to "Музыка",
+        "calendar" to "Календарь",
+        "weather" to "Погода",
+        "battery" to "Батарея",
+        "usage" to "Статистика"
+    )
+    val defaultGestures = linkedMapOf(
+        "swipe_up" to "apps",
+        "swipe_down" to "control",
+        "swipe_left" to "next_page",
+        "swipe_right" to "previous_page",
+        "double_tap" to "edit",
+        "long_press" to "edit"
+    )
+    val gestureLabels = linkedMapOf(
+        "swipe_up" to "Свайп вверх",
+        "swipe_down" to "Свайп вниз",
+        "swipe_left" to "Свайп влево",
+        "swipe_right" to "Свайп вправо",
+        "double_tap" to "Двойное нажатие",
+        "long_press" to "Долгое нажатие"
+    )
+    val actionLabels = linkedMapOf(
+        "none" to "Отключено",
+        "apps" to "Каталог приложений",
+        "control" to "Центр управления",
+        "next_page" to "Следующая страница",
+        "previous_page" to "Предыдущая страница",
+        "edit" to "Редактирование"
+    )
+
+    fun load(context: Context): WorkspaceConfig {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CONFIG, null)
+            ?: return WorkspaceConfig()
+        return runCatching {
+            val json = JSONObject(raw)
+            val modulesJson = json.optJSONArray("enabledModules") ?: JSONArray()
+            val modules = (0 until modulesJson.length()).map { modulesJson.optString(it) }
+                .filter { it in moduleLabels.keys }.toSet()
+            val gesturesJson = json.optJSONObject("gestures") ?: JSONObject()
+            val gestures = defaultGestures.mapValues { (key, default) ->
+                gesturesJson.optString(key, default).takeIf { it in actionLabels.keys } ?: default
+            }
+            WorkspaceConfig(
+                pageCount = json.optInt("pageCount", 2).coerceIn(1, 12),
+                enabledModules = modules,
+                gestures = gestures
+            )
+        }.getOrDefault(WorkspaceConfig())
+    }
+
+    fun save(context: Context, config: WorkspaceConfig) {
+        val modules = JSONArray()
+        config.enabledModules.filter { it in moduleLabels.keys }.sorted().forEach(modules::put)
+        val gestures = JSONObject()
+        defaultGestures.keys.forEach { key ->
+            gestures.put(key, config.gestures[key]?.takeIf { it in actionLabels.keys } ?: defaultGestures.getValue(key))
+        }
+        val json = JSONObject()
+            .put("schema", 1)
+            .put("pageCount", config.pageCount.coerceIn(1, 12))
+            .put("enabledModules", modules)
+            .put("gestures", gestures)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(CONFIG, json.toString()).commit()) { "Не удалось сохранить рабочее пространство" }
+    }
+}

@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -193,7 +194,7 @@ class LauncherActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, ControlCenter, Notifications }
+private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, GestureSettings, ControlCenter, Notifications }
 
 private data class SearchEngine(val name: String, val template: String)
 
@@ -241,6 +242,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
     val apps = remember(appCatalogRevision, activity.appRefreshVersion) { activity.loadApps() }
     val manager = remember { CategoryManager(activity) }
     var categories by remember { mutableStateOf(manager.load(apps)) }
+    var workspace by remember { mutableStateOf(WorkspaceManager.load(activity)) }
     var editMode by remember { mutableStateOf(false) }
     var selectedPage by remember { mutableIntStateOf(0) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
@@ -256,13 +258,20 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
         manager.save(next)
     }
 
+    fun persistWorkspace(next: WorkspaceConfig) {
+        workspace = next.copy(pageCount = next.pageCount.coerceIn(1, 12))
+        WorkspaceManager.save(activity, workspace)
+    }
+
     BackHandler(enabled = screen != Screen.Home) {
-        if (screen == Screen.CategoryContents) {
-            val category = categories.firstOrNull { it.id == selectedCategoryId }
-            if (category?.parentId != null) selectedCategoryId = category.parentId
-            else screen = Screen.Home
-        } else {
-            screen = Screen.Home
+        when (screen) {
+            Screen.GestureSettings -> screen = Screen.Settings
+            Screen.CategoryContents -> {
+                val category = categories.firstOrNull { it.id == selectedCategoryId }
+                if (category?.parentId != null) selectedCategoryId = category.parentId
+                else screen = Screen.Home
+            }
+            else -> screen = Screen.Home
         }
     }
 
@@ -313,12 +322,38 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             widgetId = activity.widgetId,
                             animationsEnabled = animationsEnabled,
                             onAddWidget = { activity.openWidgetPicker() },
+                            workspace = workspace,
+                            onWorkspace = { persistWorkspace(it) },
+                            onGesture = { gesture ->
+                                when (workspace.gestures[gesture] ?: "none") {
+                                    "apps" -> openAppLibrary(Screen.Home)
+                                    "control" -> screen = Screen.ControlCenter
+                                    "next_page" -> selectedPage = (selectedPage + 1).coerceAtMost(maxOf(workspace.pageCount - 1, categories.maxOfOrNull { it.page } ?: 0))
+                                    "previous_page" -> selectedPage = (selectedPage - 1).coerceAtLeast(0)
+                                    "edit" -> editMode = !editMode
+                                }
+                            },
                             onPage = { selectedPage = it.coerceAtLeast(0) },
                             onEdit = { editMode = it },
                             onCategories = { persist(it) },
                             onAddPage = {
-                                val maxPage = (categories.maxOfOrNull { it.page } ?: 0) + 1
-                                selectedPage = maxPage
+                                val nextPage = maxOf(workspace.pageCount, (categories.maxOfOrNull { it.page } ?: 0) + 1)
+                                persistWorkspace(workspace.copy(pageCount = (nextPage + 1).coerceAtMost(12)))
+                                selectedPage = nextPage.coerceAtMost(11)
+                            },
+                            onRemovePage = {
+                                if (selectedPage > 0) {
+                                    val removedPage = selectedPage
+                                    persist(categories.map { category ->
+                                        when {
+                                            category.page == removedPage -> category.copy(page = removedPage - 1)
+                                            category.page > removedPage -> category.copy(page = category.page - 1)
+                                            else -> category
+                                        }
+                                    })
+                                    persistWorkspace(workspace.copy(pageCount = (workspace.pageCount - 1).coerceAtLeast(1)))
+                                    selectedPage = removedPage - 1
+                                }
                             },
                             onCategoriesScreen = { screen = Screen.Categories },
                             onSettings = { screen = Screen.Settings },
@@ -330,6 +365,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             }
                         )
                         Screen.Search -> SearchScreen(activity, apps)
+                        Screen.GestureSettings -> GestureSettingsScreen(
+                            config = workspace,
+                            onBack = { screen = Screen.Settings },
+                            onChange = { persistWorkspace(workspace.copy(gestures = it)) }
+                        )
                         Screen.ControlCenter -> ControlCenterScreen(
                             activity = activity,
                             onBack = { screen = Screen.Home },
@@ -400,6 +440,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             widgetId = activity.widgetId,
                             onAddWidget = { activity.openWidgetPicker() },
                             onRemoveWidget = { activity.removeWidget() },
+                            onGestures = { screen = Screen.GestureSettings },
                             onAccent = {
                                 accentArgb = it
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
@@ -541,10 +582,14 @@ private fun HomeCategories(
     widgetId: Int,
     animationsEnabled: Boolean,
     onAddWidget: () -> Unit,
+    workspace: WorkspaceConfig,
+    onWorkspace: (WorkspaceConfig) -> Unit,
+    onGesture: (String) -> Unit,
     onPage: (Int) -> Unit,
     onEdit: (Boolean) -> Unit,
     onCategories: (List<Category>) -> Unit,
     onAddPage: () -> Unit,
+    onRemovePage: () -> Unit,
     onCategoriesScreen: () -> Unit,
     onSettings: () -> Unit,
     onControlCenter: () -> Unit,
@@ -554,7 +599,7 @@ private fun HomeCategories(
     val rootVisible = categories.filter {
         !it.hidden && it.parentId == null && it.page == selectedPage
     }.sortedWith(compareByDescending<Category> { it.pinned }.thenBy { it.order })
-    val maxPage = (categories.maxOfOrNull { it.page } ?: 0)
+    val maxPage = maxOf(categories.maxOfOrNull { it.page } ?: 0, workspace.pageCount - 1)
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     val batteryFilter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
     var batteryIntent by remember {
@@ -589,7 +634,8 @@ private fun HomeCategories(
                             change.consume()
                         },
                         onDragEnd = {
-                            if (dragDistance > 38f) onControlCenter()
+                            if (dragDistance > 38f) onGesture("swipe_down")
+                            else if (dragDistance < -38f) onGesture("swipe_up")
                             dragDistance = 0f
                         },
                         onDragCancel = { dragDistance = 0f }
@@ -633,13 +679,14 @@ private fun HomeCategories(
                             change.consume()
                         },
                         onDragEnd = {
-                            if (dragDistance < -60f && selectedPage < maxPage) onPage(selectedPage + 1)
-                            else if (dragDistance > 60f && selectedPage > 0) onPage(selectedPage - 1)
+                            if (dragDistance < -60f) onGesture("swipe_left")
+                            else if (dragDistance > 60f) onGesture("swipe_right")
                             dragDistance = 0f
                         },
                         onDragCancel = { dragDistance = 0f }
                     )
                 }
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onGesture("double_tap") }) }
                 .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -693,7 +740,8 @@ private fun HomeCategories(
                 Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ", color = YoMuted, fontSize = 8.sp)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+            .pointerInput(editMode) { detectTapGestures(onLongPress = { onGesture("long_press") }) }) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("MODULES", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.sp)
@@ -711,7 +759,8 @@ private fun HomeCategories(
                 Icon(Icons.Default.ArrowForward, "Следующая страница")
             }
             if (editMode) {
-                IconButton(onClick = onAddPage) { Icon(Icons.Default.Add, "Добавить страницу", tint = YoOrange) }
+                IconButton(onClick = onAddPage, enabled = workspace.pageCount < 12) { Icon(Icons.Default.Add, "Добавить страницу", tint = YoOrange) }
+                IconButton(onClick = onRemovePage, enabled = selectedPage > 0) { Icon(Icons.Default.DeleteOutline, "Удалить страницу", tint = YoOrange) }
                 TextButton(onClick = onCategoriesScreen) { Text("КАТЕГОРИИ", color = accent) }
             }
         }
@@ -722,6 +771,16 @@ private fun HomeCategories(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (selectedPage == 0) {
+                item(span = { GridItemSpan(columns) }) {
+                    WorkspaceDashboard(
+                        activity = activity,
+                        config = workspace,
+                        editMode = editMode,
+                        onConfig = onWorkspace
+                    )
+                }
+            }
             items(
                 rootVisible,
                 key = { it.id },
@@ -763,6 +822,254 @@ private fun HomeCategories(
                     }
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+private fun WorkspaceDashboard(
+    activity: LauncherActivity,
+    config: WorkspaceConfig,
+    editMode: Boolean,
+    onConfig: (WorkspaceConfig) -> Unit
+) {
+    val modules = config.enabledModules.filter { it in WorkspaceManager.moduleLabels.keys }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0xB8151821), RoundedCornerShape(15.dp))
+            .border(1.dp, YoGold.copy(alpha = 0.28f), RoundedCornerShape(15.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("PERSONAL MODULES", color = YoGold, fontSize = 8.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Text(if (editMode) "Включай и отключай блоки" else "Информационная панель", color = YoMuted, fontSize = 9.sp)
+            }
+            if (editMode) TextButton(onClick = { onConfig(config.copy(enabledModules = WorkspaceManager.defaultModules)) }) {
+                Text("СБРОС", color = YoOrange, fontSize = 8.sp)
+            }
+        }
+        if (editMode) {
+            WorkspaceManager.moduleLabels.forEach { (key, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = YoWhite, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = key in config.enabledModules,
+                        onCheckedChange = { enabled ->
+                            val next = config.enabledModules.toMutableSet()
+                            if (enabled) next += key else next -= key
+                            onConfig(config.copy(enabledModules = next))
+                        }
+                    )
+                }
+            }
+        } else if (modules.isEmpty()) {
+            Text("Нет активных модулей. Удерживай свободное место и включи нужные блоки.", color = YoMuted, fontSize = 9.sp)
+        } else {
+            modules.chunked(2).forEach { rowModules ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    rowModules.forEach { key ->
+                        WorkspaceModuleCard(activity, key, Modifier.weight(1f))
+                    }
+                    if (rowModules.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceModuleCard(
+    activity: LauncherActivity,
+    key: String,
+    modifier: Modifier = Modifier
+) {
+    val cardModifier = modifier
+        .heightIn(min = 74.dp)
+        .background(Color(0xFF10131A), RoundedCornerShape(11.dp))
+        .border(1.dp, YoBorder, RoundedCornerShape(11.dp))
+        .padding(8.dp)
+    when (key) {
+        "weather" -> Column(cardModifier) {
+            Text("ПОГОДА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+            WeatherModule(activity, compact = true)
+        }
+        "battery" -> {
+            val filter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
+            var battery by remember { mutableStateOf(activity.registerReceiver(null, filter)) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    battery = activity.registerReceiver(null, filter)
+                    kotlinx.coroutines.delay(30_000)
+                }
+            }
+            val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("БАТАРЕЯ", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                Text(if (percent >= 0) "$percent%" else "НЕТ ДАННЫХ", color = YoWhite, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                Text(if ((battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1) == android.os.BatteryManager.BATTERY_STATUS_CHARGING) "ЗАРЯЖАЕТСЯ" else "ПИТАНИЕ", color = YoMuted, fontSize = 7.sp)
+            }
+        }
+        "calendar" -> {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                activity, android.Manifest.permission.READ_CALENDAR
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val event = remember(granted) {
+                if (!granted) null else runCatching {
+                    val now = System.currentTimeMillis()
+                    val end = now + 7L * 24L * 60L * 60L * 1000L
+                    val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+                        .appendPath(now.toString()).appendPath(end.toString()).build()
+                    activity.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN),
+                        null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC"
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) to cursor.getLong(1) else null
+                    }
+                }.getOrNull()
+            }
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("КАЛЕНДАРЬ", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                if (event != null) {
+                    Text(event.first ?: "Событие", color = YoWhite, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(SimpleDateFormat("dd.MM  HH:mm", Locale.getDefault()).format(Date(event.second)), color = YoMuted, fontSize = 8.sp)
+                } else {
+                    Text(if (granted) "Нет ближайших событий" else "Нужен доступ к календарю", color = YoMuted, fontSize = 9.sp)
+                    TextButton(onClick = {
+                        if (granted) {
+                            runCatching { activity.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)) }
+                        } else activity.requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 301)
+                    }, contentPadding = PaddingValues(0.dp)) { Text(if (granted) "ОТКРЫТЬ" else "РАЗРЕШИТЬ", fontSize = 8.sp) }
+                }
+            }
+        }
+        "music" -> {
+            var title by remember { mutableStateOf("Нет активного воспроизведения") }
+            var artist by remember { mutableStateOf("") }
+            var controller by remember { mutableStateOf<android.media.session.MediaController?>(null) }
+            var playing by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    try {
+                        val manager = activity.getSystemService(android.media.session.MediaSessionManager::class.java)
+                        val sessions = manager.getActiveSessions(android.content.ComponentName(activity, YoNotificationListenerService::class.java))
+                        controller = sessions.firstOrNull()
+                        val metadata = controller?.metadata
+                        title = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "Нет активного воспроизведения"
+                        artist = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+                        playing = controller?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                    } catch (_: SecurityException) {
+                        title = "Нужен доступ к уведомлениям"
+                        artist = ""
+                        controller = null
+                    } catch (_: Exception) {
+                        controller = null
+                    }
+                    kotlinx.coroutines.delay(2500)
+                }
+            }
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("МУЗЫКА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                Text(title, color = YoWhite, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (artist.isNotBlank()) Text(artist, color = YoMuted, fontSize = 8.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { controller?.transportControls?.skipToPrevious() }, enabled = controller != null, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = YoGold)
+                    }
+                    IconButton(onClick = {
+                        if (playing) controller?.transportControls?.pause() else controller?.transportControls?.play()
+                    }, enabled = controller != null, modifier = Modifier.size(28.dp)) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизведение", tint = YoGold)
+                    }
+                    IconButton(onClick = { controller?.transportControls?.skipToNext() }, enabled = controller != null, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.SkipNext, "Следующий трек", tint = YoGold)
+                    }
+                }
+            }
+        }
+        "usage" -> {
+            val hasAccess = remember {
+                val ops = activity.getSystemService(android.app.AppOpsManager::class.java)
+                ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), activity.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+            }
+            val usageText = remember(hasAccess) {
+                if (!hasAccess) null else runCatching {
+                    val manager = activity.getSystemService(android.app.usage.UsageStatsManager::class.java)
+                    val now = System.currentTimeMillis()
+                    manager.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+                        now - 24L * 60L * 60L * 1000L, now)
+                        .sumOf { it.totalTimeInForeground }.coerceAtLeast(0L)
+                }.getOrNull()
+            }
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("СТАТИСТИКА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                Text(
+                    usageText?.let { String.format(Locale.getDefault(), "%d ч %02d мин", it / 3_600_000, (it / 60_000) % 60) }
+                        ?: "Нужен специальный доступ",
+                    color = YoWhite, fontSize = 12.sp
+                )
+                TextButton(onClick = {
+                    activity.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (hasAccess) "ОБНОВИТЬ ДОСТУП" else "РАЗРЕШИТЬ", fontSize = 8.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GestureSettingsScreen(
+    config: WorkspaceConfig,
+    onBack: () -> Unit,
+    onChange: (Map<String, String>) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = YoGold) }
+            Column {
+                Text("YO! / INPUT SYSTEM", color = YoMuted, fontSize = 8.sp, letterSpacing = 1.3.sp)
+                Text("НАСТРОЙКА ЖЕСТОВ", color = YoGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Text("Выбери действие для каждого жеста. Настройки сохраняются автоматически.", color = YoMuted, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(WorkspaceManager.gestureLabels.keys.toList()) { gesture ->
+                val actions = WorkspaceManager.actionLabels.keys.toList()
+                val current = config.gestures[gesture] ?: WorkspaceManager.defaultGestures.getValue(gesture)
+                var expanded by remember(gesture) { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(12.dp))
+                    .border(1.dp, YoBorder, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                    Text(WorkspaceManager.gestureLabels.getValue(gesture), color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(5.dp))
+                    TextButton(onClick = { expanded = true }) {
+                        Text(WorkspaceManager.actionLabels[current] ?: "Отключено", color = YoGold)
+                        Icon(Icons.Default.ArrowDropDown, null, tint = YoGold)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        actions.forEach { action ->
+                            DropdownMenuItem(
+                                text = { Text(WorkspaceManager.actionLabels.getValue(action)) },
+                                onClick = {
+                                    onChange(config.gestures + (gesture to action))
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { onChange(WorkspaceManager.defaultGestures) }, modifier = Modifier.fillMaxWidth()) {
+            Text("СБРОСИТЬ ЖЕСТЫ")
         }
     }
 }
@@ -841,6 +1148,43 @@ private fun ControlCenterScreen(
                 Text(powerSource, color = if (charging) YoGold else YoMuted, fontSize = 8.sp)
             }
             if (charging) Icon(Icons.Default.Bolt, null, tint = YoGold, modifier = Modifier.size(22.dp))
+        }
+        val audioManager = activity.getSystemService(android.media.AudioManager::class.java)
+        var volume by remember { mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat()) }
+        val maxVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val canWriteBrightness = android.provider.Settings.System.canWrite(activity)
+        var brightness by remember {
+            mutableFloatStateOf(runCatching {
+                android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS).toFloat()
+            }.getOrDefault(128f))
+        }
+        Column(Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
+            .border(1.dp, YoBorder, RoundedCornerShape(13.dp)).padding(horizontal = 13.dp, vertical = 9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.VolumeUp, null, tint = YoGold, modifier = Modifier.size(16.dp))
+                Text("ГРОМКОСТЬ", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                Text("${volume.toInt()}/$maxVolume", color = YoWhite, fontSize = 9.sp)
+            }
+            Slider(value = volume, onValueChange = {
+                volume = it
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, it.toInt(), 0)
+            }, valueRange = 0f..maxVolume.toFloat())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Brightness6, null, tint = YoGold, modifier = Modifier.size(16.dp))
+                Text("ЯРКОСТЬ", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                if (canWriteBrightness) Text("${brightness.toInt() * 100 / 255}%", color = YoWhite, fontSize = 9.sp)
+                else TextButton(onClick = {
+                    runCatching {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            Uri.parse("package:${activity.packageName}")))
+                    }
+                }, contentPadding = PaddingValues(0.dp)) { Text("РАЗРЕШИТЬ", fontSize = 8.sp) }
+            }
+            if (canWriteBrightness) Slider(value = brightness, onValueChange = {
+                brightness = it
+                runCatching { android.provider.Settings.System.putInt(activity.contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS, it.toInt()) }
+            }, valueRange = 10f..255f)
         }
         Spacer(Modifier.height(16.dp))
         Text("БЫСТРЫЕ ПЕРЕХОДЫ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.5.sp)
@@ -1094,6 +1438,8 @@ private fun CategoryCard(
             modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 2.dp),
             textAlign = TextAlign.Center
         )
+        Text("${apps.size} ПРИЛОЖЕНИЙ  •  ${children.size} ПАПОК",
+            color = YoMuted, fontSize = 7.sp, letterSpacing = 0.3.sp, maxLines = 1)
     }
 }
 
@@ -1978,6 +2324,7 @@ private fun SettingsScreen(
             widgetId: Int,
             onAddWidget: () -> Unit,
             onRemoveWidget: () -> Unit,
+            onGestures: () -> Unit,
             onBackupRestored: () -> Unit,
             onAccent: (Int) -> Unit,
             onColumns: (Int) -> Unit,
@@ -2171,8 +2518,17 @@ private fun SettingsScreen(
                     }, enabled = weatherCity.isNotBlank()) { Text("СОХРАНИТЬ ГОРОД") }
                 }
                 item {
+                    Text("GESTURE SYSTEM / УПРАВЛЕНИЕ ЖЕСТАМИ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    Text("Назначай действия на свайпы, двойное и долгое нажатие.", color = YoMuted, fontSize = 10.sp)
+                    OutlinedButton(onClick = onGestures, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Gesture, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("НАСТРОИТЬ ЖЕСТЫ")
+                    }
+                }
+                item {
                     Text("DATA CORE / ПОЛНАЯ РЕЗЕРВНАЯ КОПИЯ", color = YoGold, fontSize = 9.sp, letterSpacing = 1.2.sp)
-                    Text("Сохраняются категории, оформление, сетки, масштаб и настройки погоды. Уведомления не копируются.", color = YoMuted, fontSize = 10.sp)
+                    Text("Сохраняются категории, рабочее пространство, жесты, модули, оформление и настройки. Системные разрешения и сами Android-виджеты не копируются.", color = YoMuted, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { exportLauncher.launch("yo-os-backup.json") }) {

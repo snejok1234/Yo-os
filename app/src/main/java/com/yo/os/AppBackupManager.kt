@@ -13,11 +13,12 @@ object AppBackupManager {
         "yo_categories",
         "yo_weather",
         "yo_app_library",
-        "yo_search"
+        "yo_search",
+        "yo_workspace"
     )
 
     fun exportJson(context: Context): String {
-        val root = JSONObject().put("format", "yo-os-backup").put("schema", 1)
+        val root = JSONObject().put("format", "yo-os-backup").put("schema", 2)
             .put("createdAt", System.currentTimeMillis())
         val allPreferences = JSONObject()
         preferenceFiles.forEach { fileName ->
@@ -47,11 +48,37 @@ object AppBackupManager {
     fun restore(context: Context, json: String, manager: CategoryManager): List<Category> {
         val root = JSONObject(json)
         require(root.optString("format") == "yo-os-backup") { "Это не резервная копия YO! OS" }
-        require(root.optInt("schema") == 1) { "Неподдерживаемая версия резервной копии" }
+        val schema = root.optInt("schema")
+        require(schema in 1..2) { "Неподдерживаемая версия резервной копии" }
         val preferences = root.optJSONObject("preferences")
             ?: throw IllegalArgumentException("В резервной копии нет настроек")
+        // Validate every included preference entry before mutating any local settings.
         preferenceFiles.forEach { fileName ->
             val encoded = preferences.optJSONObject(fileName) ?: return@forEach
+            val keys = encoded.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val entry = encoded.optJSONObject(key) ?: throw IllegalArgumentException("Повреждён параметр $key")
+                val value = entry.opt("value")
+                when (entry.optString("type")) {
+                    "string" -> require(value is String)
+                    "int", "long", "float" -> require(value is Number)
+                    "boolean" -> require(value is Boolean)
+                    "string_set" -> require(value is JSONArray)
+                    else -> throw IllegalArgumentException("Неизвестный тип параметра $key")
+                }
+            }
+        }
+        preferenceFiles.forEach { fileName ->
+            val encoded = preferences.optJSONObject(fileName)
+            if (encoded == null) {
+                if (fileName == "yo_workspace" && schema == 1) {
+                    check(context.getSharedPreferences(fileName, Context.MODE_PRIVATE).edit().clear().commit()) {
+                        "Не удалось сбросить рабочее пространство"
+                    }
+                }
+                return@forEach
+            }
             val targetPreferences = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
             val existingWidgetId = if (fileName == "yo_launcher") {
                 targetPreferences.getInt("widget_id", AppWidgetManager.INVALID_APPWIDGET_ID)
