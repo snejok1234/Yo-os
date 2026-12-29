@@ -94,10 +94,6 @@ class CategoryManager(context: Context) {
         return parseArray(array)
     }
 
-    fun exportBackup(categories: List<Category>, context: Context) {
-        exportJson(categories)
-    }
-
     private fun defaultCategories(): List<Category> =
         CategoryDefaults.names.mapIndexed { index, name ->
             Category(
