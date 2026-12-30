@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -86,6 +88,103 @@ object YoAiRepository {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(HISTORY_PREF, array.toString()).apply()
     }
 
+    private fun systemPrompt(customSystemPrompt: String, memory: String): String = buildString {
+        append("Ты YO! AI — интеллектуальный помощник Android-лаунчера YO! OS. Общайся естественно, как внимательный собеседник, а не как строгая командная строка. Пользователь часто пишет на ходу: допускай опечатки, пропущенные буквы, перестановки символов, ошибки автокоррекции, транслитерацию, сленг, сокращения и голосовой ввод с ошибками распознавания. Восстанавливай наиболее вероятный смысл по всему предложению, теме и предыдущим сообщениям. Не придирайся к орфографии, не проси переписать сообщение и не перечисляй исправления. Если смысл достаточно вероятен — сразу отвечай или действуй. Если есть несколько существенно разных трактовок, задай один короткий уточняющий вопрос. Понимай свободные формулировки намерений, а не только точные фразы-команды. Учитывай историю диалога и сохранённую память, не заставляй пользователя повторять уже сказанное. Отвечай по-русски, естественно и по делу. Для действий на телефоне используй предоставленные функции. Вызывай функцию, когда пользователь явно просит выполнить соответствующее действие. Не утверждай, что действие выполнено, пока функция не вернула успешный результат. Если инструмент сообщает неоднозначность — уточни выбор. Не выполняй отправку сообщений, платежи, удаление данных или другие внешние/необратимые действия без отдельного подтверждения. Для вопросов о версиях YO! OS используй переданный актуальный контекст релизов; если данных нет, прямо скажи об этом, не выдумывай.")
+        if (customSystemPrompt.isNotBlank()) append("\n\nПользовательские инструкции:\n").append(customSystemPrompt)
+        if (memory.isNotBlank()) append("\n\nДолговременная память о пользователе (используй как контекст, не раскрывай без необходимости):\n").append(memory)
+    }
+
+    private fun tools(): JSONArray = JSONArray().apply {
+        put(tool("open_app", "Найти и открыть установленное приложение по его названию или разговорному обозначению.",
+            JSONObject().put("query", stringProperty("Название приложения, например Telegram или телега.")), "query"))
+        put(tool("open_settings", "Открыть настройки YO! OS.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
+        put(tool("open_app_library", "Открыть библиотеку установленных приложений.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
+        put(tool("get_date_time", "Получить текущие системные дату, время и часовой пояс телефона.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
+        put(tool("list_apps", "Получить список установленных приложений, доступных для запуска.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
+    }
+
+    private fun stringProperty(description: String) = JSONObject()
+        .put("type", "object")
+        .put("properties", JSONObject().put("query", JSONObject().put("type", "string").put("description", description)))
+        .put("required", JSONArray().put("query"))
+        .put("additionalProperties", false)
+
+    private fun tool(name: String, description: String, parameters: JSONObject) = JSONObject()
+        .put("type", "function")
+        .put("function", JSONObject().put("name", name).put("description", description).put("parameters", parameters))
+
+    private fun post(
+        url: String,
+        apiKey: String,
+        model: String,
+        messages: JSONArray,
+        useTools: Boolean
+    ): JSONObject {
+        val payload = JSONObject().put("model", model).put("messages", messages).put("temperature", 0.7)
+        if (useTools) payload.put("tools", tools()).put("tool_choice", "auto")
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000; doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
+                error(detail?.takeIf { it.isNotBlank() } ?: "HTTP $status")
+            }
+            JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun sendAgentMessage(
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        history: List<YoAiMessage>,
+        customSystemPrompt: String = "",
+        memory: String = "",
+        executeTool: suspend (String, JSONObject) -> String
+    ): String {
+        require(endpoint.startsWith("https://")) { "Адрес API должен начинаться с https://" }
+        require(model.isNotBlank()) { "Укажи модель" }
+        require(apiKey.isNotBlank()) { "Укажи API-ключ" }
+        val base = endpoint.trim().trimEnd('/')
+        val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+        val messages = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", systemPrompt(customSystemPrompt, memory)))
+            history.takeLast(30).filter { it.role == "user" || it.role == "assistant" }
+                .forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
+        }
+        repeat(5) {
+            val response = withContext(Dispatchers.IO) { post(url, apiKey, model, messages, true) }
+            val calls = response.optJSONArray("tool_calls")
+            if (calls == null || calls.length() == 0) {
+                return response.optString("content").ifBlank { "Модель вернула пустой ответ." }
+            }
+            messages.put(response)
+            for (index in 0 until calls.length()) {
+                val call = calls.optJSONObject(index) ?: continue
+                val function = call.optJSONObject("function") ?: continue
+                val name = function.optString("name")
+                val arguments = runCatching { JSONObject(function.optString("arguments", "{}")) }.getOrDefault(JSONObject())
+                val result = runCatching { executeTool(name, arguments) }
+                    .getOrElse { "Ошибка выполнения действия: ${it.message ?: "неизвестная ошибка"}" }
+                messages.put(JSONObject()
+                    .put("role", "tool")
+                    .put("tool_call_id", call.optString("id"))
+                    .put("content", result))
+            }
+        }
+        return "Я выполнил доступные действия, но модель не завершила ответ. Сформулируй следующий шаг."
+    }
+
     fun sendMessage(
         endpoint: String,
         model: String,
@@ -99,37 +198,12 @@ object YoAiRepository {
         require(apiKey.isNotBlank()) { "Укажи API-ключ" }
         val base = endpoint.trim().trimEnd('/')
         val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
-        val basePrompt = "Ты YO! AI — интеллектуальный помощник Android-лаунчера YO! OS. Общайся естественно, как внимательный собеседник, а не как строгая командная строка. Пользователь часто пишет на ходу: допускай опечатки, пропущенные буквы, перестановки символов, ошибки автокоррекции, транслитерацию, сленг, сокращения и голосовой ввод с ошибками распознавания. Восстанавливай наиболее вероятный смысл по всему предложению, теме и предыдущим сообщениям. Не придирайся к орфографии, не проси переписать сообщение и не перечисляй исправления. Если смысл достаточно вероятен — сразу отвечай или действуй. Если есть несколько существенно разных трактовок, задай один короткий уточняющий вопрос. Понимай свободные формулировки намерений, а не только точные фразы-команды. Учитывай историю диалога и сохранённую память, не заставляй пользователя повторять уже сказанное. Отвечай по-русски, естественно и по делу. Для локальных действий используй доступные функции приложения; никогда не заявляй, что действие выполнено, если приложение его фактически не выполнило. Перед потенциально опасными, необратимыми действиями или отправкой данных запрашивай подтверждение. Для вопросов о версиях YO! OS используй переданный актуальный контекст релизов; если данных нет, прямо скажи об этом, не выдумывай."
-        val fullPrompt = buildString {
-            append(basePrompt)
-            if (customSystemPrompt.isNotBlank()) append("\n\nПользовательские инструкции:\n").append(customSystemPrompt)
-            if (memory.isNotBlank()) append("\n\nДолговременная память о пользователе (используй как контекст, не раскрывай без необходимости):\n").append(memory)
-        }
         val messages = JSONArray().apply {
-            put(JSONObject().put("role", "system").put("content", fullPrompt))
+            put(JSONObject().put("role", "system").put("content", systemPrompt(customSystemPrompt, memory)))
             history.takeLast(30).filter { it.role == "user" || it.role == "assistant" }
                 .forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
         }
-        val body = JSONObject().put("model", model).put("messages", messages).put("temperature", 0.7).toString()
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000; doOutput = true
-            setRequestProperty("Authorization", "Bearer $apiKey")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "application/json")
-        }
-        return try {
-            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
-                error(detail?.takeIf { it.isNotBlank() } ?: "HTTP $status")
-            }
-            JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-                .optString("content").ifBlank { "Модель вернула пустой ответ." }
-        } finally {
-            connection.disconnect()
-        }
+        val response = post(url, apiKey, model, messages, false)
+        return response.optString("content").ifBlank { "Модель вернула пустой ответ." }
     }
 }
