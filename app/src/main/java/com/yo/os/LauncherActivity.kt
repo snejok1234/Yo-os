@@ -225,7 +225,7 @@ class LauncherActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, GestureSettings, ControlCenter, Notifications, AI }
+private enum class Screen { Home, Search, Categories, AppLibrary, CategoryContents, Settings, VersionHistory, GestureSettings, ControlCenter, Notifications, AI }
 
 private data class SearchEngine(val name: String, val template: String)
 
@@ -304,6 +304,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
     BackHandler(enabled = screen != Screen.Home) {
         when (screen) {
             Screen.GestureSettings -> screen = Screen.Settings
+            Screen.VersionHistory -> screen = Screen.Settings
             Screen.AI -> screen = Screen.Home
             Screen.CategoryContents -> {
                 val category = categories.firstOrNull { it.id == selectedCategoryId }
@@ -406,6 +407,11 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         )
                         Screen.Search -> SearchScreen(activity, apps)
                         Screen.AI -> YoAiScreen(activity, apps, Color(accentArgb), { screen = Screen.Home }, { screen = Screen.Settings }, { screen = Screen.AppLibrary })
+                        Screen.VersionHistory -> VersionHistoryScreen(
+                            activity = activity,
+                            accent = Color(accentArgb),
+                            onBack = { screen = Screen.Settings }
+                        )
                         Screen.GestureSettings -> GestureSettingsScreen(
                             config = workspace,
                             onBack = { screen = Screen.Settings },
@@ -482,6 +488,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             onAddWidget = { activity.openWidgetPicker() },
                             onRemoveWidget = { activity.removeWidget(it) },
                             onGestures = { screen = Screen.GestureSettings },
+                            onVersionHistory = { screen = Screen.VersionHistory },
                             onAccent = {
                                 accentArgb = it
                                 activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
@@ -2626,7 +2633,7 @@ private fun SettingsScreen(
  activity:LauncherActivity, accent:Color, columns:Int, homeColumns:Int, backgroundStyle:Int,
  interfaceScale:Float, wallpaperUri:String?, animationsEnabled:Boolean, categories:List<Category>,
  manager:CategoryManager, widgetIds:List<Int>, onAddWidget:()->Unit, onRemoveWidget:(Int)->Unit,
- onGestures:()->Unit, onBackupRestored:()->Unit, onAccent:(Int)->Unit, onColumns:(Int)->Unit,
+ onGestures:()->Unit, onVersionHistory:()->Unit, onBackupRestored:()->Unit, onAccent:(Int)->Unit, onColumns:(Int)->Unit,
  onHomeColumns:(Int)->Unit, onBackgroundStyle:(Int)->Unit, onInterfaceScale:(Float)->Unit,
  onWallpaper:(String?)->Unit, onAnimationsEnabled:(Boolean)->Unit,
  onCategories:(List<Category>)->Unit, onBack:()->Unit
@@ -2689,7 +2696,7 @@ private fun SettingsScreen(
   item{SettingsSection("Погода","Город погодного модуля. Геолокация не используется.",accent){OutlinedTextField(value=city,onValueChange={city=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Город")});Button(onClick={activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).edit().putString("city",city.trim()).apply();Toast.makeText(activity,"Город сохранён",Toast.LENGTH_SHORT).show()},enabled=city.isNotBlank()){Text("Сохранить")}}}
   item{SettingsSection("Жесты","Действия для свайпов, двойного и долгого нажатия.",accent){OutlinedButton(onClick=onGestures,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Gesture,null);Text("Настроить жесты")}}}
   item{SettingsSection("Резервная копия","Категории, рабочее пространство, жесты и оформление. Android-виджеты и разрешения не переносятся.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={exportLauncher.launch("yo-os-backup.json")}){Text("Экспорт")};OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json","*/*"))}){Text("Импорт")}}}}
-  item{SettingsSection("Обновления YO! OS","Проверка новых версий, загрузка APK и история изменений.",accent){
+  item{SettingsSection("Обновления YO! OS","Проверка и установка новых версий.",accent){
    Row(verticalAlignment=Alignment.CenterVertically){Text("Установлена "+UpdateRepository.currentVersionName(activity),color=YoWhite,modifier=Modifier.weight(1f),fontSize=12.sp);TextButton(onClick=::checkUpdates,enabled=!checking){Text(if(checking)"Проверяю…" else "Проверить")}}
    if(checking)LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
    errorText?.let{Text(it,color=YoMuted,fontSize=11.sp)}
@@ -2699,12 +2706,68 @@ private fun SettingsScreen(
     Button(onClick={runCatching{val id=UpdateRepository.enqueueDownload(activity,update);downloadId=id;activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE).edit().putLong("yo_update_download_id",id).apply();Toast.makeText(activity,"Загрузка началась. После завершения нажми «Установить».",Toast.LENGTH_LONG).show()}.onFailure{Toast.makeText(activity,"Ошибка загрузки: "+(it.message ?: "неизвестная ошибка"),Toast.LENGTH_LONG).show()}},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Download,null);Text("Скачать APK")}
    }}else if(releases.isNotEmpty())Text("Установлена последняя опубликованная версия.",color=YoWhite,fontSize=12.sp)
    if(downloadId!=null)OutlinedButton(onClick={if(!UpdateRepository.openDownloadedInstaller(activity,downloadId!!))Toast.makeText(activity,"Файл ещё не загружен. Дождись уведомления.",Toast.LENGTH_LONG).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.InstallMobile,null);Text("Установить скачанное")}
-   if(releases.isNotEmpty()){HorizontalDivider(color=YoBorder);Text("ИСТОРИЯ ВЕРСИЙ",color=accent,fontWeight=FontWeight.Bold,fontSize=10.sp);releases.forEach{r->Column(Modifier.padding(vertical=5.dp)){Text(r.versionName?.let{"YO! OS "+it}?:r.title,color=YoWhite,fontWeight=FontWeight.SemiBold,fontSize=12.sp);if(r.notes.isNotBlank())Text(r.notes,color=YoMuted,fontSize=10.sp)}}}
+   OutlinedButton(onClick=onVersionHistory,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Text("История версий")}
   }}
   item{SettingsSection("Доступы Android","Для статистики нужен специальный Usage Access. Для ленты уведомлений — отдельный доступ.",accent){OutlinedButton(onClick={activity.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Доступ к статистике")};OutlinedButton(onClick={activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()){Text("Доступ к уведомлениям")}}}
   item{Text("YO! OS · PERSONAL SYSTEM",color=YoMuted,fontSize=9.sp,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)}
  }
 }
+@Composable
+private fun VersionHistoryScreen(
+    activity: LauncherActivity,
+    accent: Color,
+    onBack: () -> Unit
+) {
+    var releases by remember { mutableStateOf<List<YoRelease>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            releases = withContext(Dispatchers.IO) { UpdateRepository.fetchReleases() }
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить историю версий."
+        } finally {
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = accent) }
+            Column(Modifier.weight(1f)) {
+                Text("ИСТОРИЯ ВЕРСИЙ", color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Опубликованные релизы YO! OS", color = YoMuted, fontSize = 11.sp)
+            }
+            Text("v" + UpdateRepository.currentVersionName(activity), color = accent, fontWeight = FontWeight.Bold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = accent)
+            }
+            error != null -> Text(error!!, color = YoMuted, fontSize = 12.sp)
+            releases.isEmpty() -> Text("История версий пока недоступна.", color = YoMuted, fontSize = 12.sp)
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(releases, key = { it.versionCode }) { release ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                            .background(YoPanel).border(1.dp, YoBorder, RoundedCornerShape(15.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                release.versionName?.let { "YO! OS $it" } ?: release.title,
+                                color = YoWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("build " + release.versionCode, color = accent, fontSize = 10.sp)
+                        }
+                        if (release.notes.isNotBlank()) Text(release.notes, color = YoMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsSection(title:String,description:String,accent:Color,content:@Composable ()->Unit){
  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(YoPanel.copy(alpha=.97f)).border(1.dp,YoBorder,RoundedCornerShape(17.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
