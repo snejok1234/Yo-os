@@ -2843,27 +2843,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, label = { Text("Адрес API") }, singleLine = true)
                 OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                HorizontalDivider()
-                HorizontalDivider()
-                Text("Персонализация", color = accent, fontWeight = FontWeight.SemiBold)
-                Text("Как YO! AI должен общаться", color = YoMuted, fontSize = 11.sp)
-                OutlinedTextField(value = nicknameDraft, onValueChange = { nicknameDraft = it }, label = { Text("Как к тебе обращаться") }, singleLine = true)
-                Text("Стиль общения", color = YoMuted, fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("Естественный", "Дружелюбный", "Деловой").forEach { option ->
-                        FilterChip(selected = toneDraft == option, onClick = { toneDraft = option }, label = { Text(option, fontSize = 10.sp) })
-                    }
-                }
-                Text("Подробность ответов", color = YoMuted, fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("Кратко", "Сбалансированно", "Подробно").forEach { option ->
-                        FilterChip(selected = verbosityDraft == option, onClick = { verbosityDraft = option }, label = { Text(option, fontSize = 10.sp) })
-                    }
-                }
-                OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, label = { Text("Что ещё учитывать") }, minLines = 2, maxLines = 4)
-                OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
-                Text("Память", color = accent, fontWeight = FontWeight.SemiBold)
-                Text("Факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 10.sp)
                 } else if (settingsTab == "Персонализация") {
                     Text("Персонализация", color = accent, fontWeight = FontWeight.SemiBold)
                     Text("Настрой характер, стиль и степень подробности ответов.", color = YoMuted, fontSize = 11.sp)
