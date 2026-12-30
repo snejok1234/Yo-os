@@ -2434,7 +2434,6 @@ private fun weatherIcon(code: Int, day: Boolean): String = when (code) {
 }
 
 
-@Composable
 private fun normalizeAiCommand(value: String): String =
     value.lowercase(Locale.ROOT).replace('ё', 'е')
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
@@ -2509,6 +2508,7 @@ private fun resolveAiAppMatches(query: String, apps: List<Launchable>): List<Lau
     return scored.filter { best - it.second < 0.10 }.take(3).map { it.first }
 }
 
+@Composable
 private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accent: Color, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenAppLibrary: () -> Unit) {
     val prefs = activity.getSharedPreferences("yo_ai", Context.MODE_PRIVATE)
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
