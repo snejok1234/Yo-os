@@ -2529,6 +2529,10 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var profileNameDraft by remember { mutableStateOf(profileName) }
     var systemPrompt by remember { mutableStateOf(YoAiRepository.getSystemPrompt(activity)) }
     var memory by remember { mutableStateOf(YoAiRepository.getMemory(activity)) }
+    var aiTone by remember { mutableStateOf(prefs.getString("ai_tone", "Естественный") ?: "Естественный") }
+    var aiVerbosity by remember { mutableStateOf(prefs.getString("ai_verbosity", "Сбалансированно") ?: "Сбалансированно") }
+    var aiCustomInstructions by remember { mutableStateOf(prefs.getString("ai_custom_instructions", "") ?: "") }
+    var aiNickname by remember { mutableStateOf(prefs.getString("ai_nickname", "") ?: "") }
     var showConfig by remember { mutableStateOf(apiKey.isBlank() || model.isBlank()) }
     var endpointDraft by remember { mutableStateOf(endpoint) }
     var modelDraft by remember { mutableStateOf(model) }
@@ -2536,6 +2540,10 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var profiles by remember { mutableStateOf(YoAiProfileRepository.load(activity)) }
     var promptDraft by remember { mutableStateOf(systemPrompt) }
     var memoryDraft by remember { mutableStateOf(memory) }
+    var toneDraft by remember { mutableStateOf(aiTone) }
+    var verbosityDraft by remember { mutableStateOf(aiVerbosity) }
+    var customInstructionsDraft by remember { mutableStateOf(aiCustomInstructions) }
+    var nicknameDraft by remember { mutableStateOf(aiNickname) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
@@ -2662,7 +2670,10 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 else {
                     YoAiRepository.sendAgentMessage(
                         endpoint, model, apiKey, history,
-                        systemPrompt + "\n\n" + releaseContext, memory
+                        systemPrompt + "\n\nСтиль общения: " + aiTone + ". Подробность ответов: " + aiVerbosity +
+                            (if (aiNickname.isBlank()) "" else ". Обращение к пользователю: " + aiNickname) +
+                            (if (aiCustomInstructions.isBlank()) "" else ". Дополнительные предпочтения: " + aiCustomInstructions) +
+                            "\n\n" + releaseContext, memory
                     ) { toolName, arguments ->
                         when (toolName) {
                             "open_app" -> {
@@ -2726,7 +2737,9 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
             IconButton(onClick = {
                 endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
-                promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName; showConfig = true
+                promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName
+                toneDraft = aiTone; verbosityDraft = aiVerbosity; customInstructionsDraft = aiCustomInstructions; nicknameDraft = aiNickname
+                showConfig = true
             }) { Icon(Icons.Default.Settings, "Настроить ИИ", tint = accent) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -2823,7 +2836,23 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 HorizontalDivider()
-                Text("Характер YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
+                HorizontalDivider()
+                Text("Персонализация", color = accent, fontWeight = FontWeight.SemiBold)
+                Text("Как YO! AI должен общаться", color = YoMuted, fontSize = 11.sp)
+                OutlinedTextField(value = nicknameDraft, onValueChange = { nicknameDraft = it }, label = { Text("Как к тебе обращаться") }, singleLine = true)
+                Text("Стиль общения", color = YoMuted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("Естественный", "Дружелюбный", "Деловой").forEach { option ->
+                        FilterChip(selected = toneDraft == option, onClick = { toneDraft = option }, label = { Text(option, fontSize = 10.sp) })
+                    }
+                }
+                Text("Подробность ответов", color = YoMuted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("Кратко", "Сбалансированно", "Подробно").forEach { option ->
+                        FilterChip(selected = verbosityDraft == option, onClick = { verbosityDraft = option }, label = { Text(option, fontSize = 10.sp) })
+                    }
+                }
+                OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, label = { Text("Что ещё учитывать") }, minLines = 2, maxLines = 4)
                 OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
                 Text("Память", color = accent, fontWeight = FontWeight.SemiBold)
                 Text("Факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 10.sp)
@@ -2841,7 +2870,13 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 profiles = YoAiProfileRepository.load(activity)
                 systemPrompt = promptDraft.trim()
                 memory = memoryDraft.trim()
-                prefs.edit().putString("endpoint", endpoint).putString("model", model).apply()
+                aiTone = toneDraft
+                aiVerbosity = verbosityDraft
+                aiCustomInstructions = customInstructionsDraft.trim()
+                aiNickname = nicknameDraft.trim()
+                prefs.edit().putString("endpoint", endpoint).putString("model", model)
+                    .putString("ai_tone", aiTone).putString("ai_verbosity", aiVerbosity)
+                    .putString("ai_custom_instructions", aiCustomInstructions).putString("ai_nickname", aiNickname).apply()
                 YoAiRepository.saveApiKey(activity, apiKey)
                 YoAiRepository.saveSystemPrompt(activity, systemPrompt)
                 YoAiRepository.saveMemory(activity, memory)
