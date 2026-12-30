@@ -14,7 +14,7 @@ import java.net.URL
 data class YoRelease(val title: String, val versionName: String?, val versionCode: Int, val notes: String, val apkUrl: String)
 
 object UpdateRepository {
-    private const val API = "https://api.github.com/repos/snejok1234/Yo-os/releases?per_page=50"
+    private const val API = "https://api.github.com/repos/snejok1234/Yo-os/releases?per_page=100"
 
     fun currentVersionCode(context: Context): Int {
         val p = context.packageManager.getPackageInfo(context.packageName, 0)
