@@ -2523,12 +2523,17 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
     var model by remember { mutableStateOf(prefs.getString("model", "") ?: "") }
     var apiKey by remember { mutableStateOf(YoAiRepository.getApiKey(activity)) }
+    var activeProfileId by remember { mutableStateOf(YoAiProfileRepository.activeId(activity)) }
+    var profileName by remember { mutableStateOf(YoAiProfileRepository.active(activity)?.name ?: "Основной") }
+    var showProfiles by remember { mutableStateOf(false) }
+    var profileNameDraft by remember { mutableStateOf(profileName) }
     var systemPrompt by remember { mutableStateOf(YoAiRepository.getSystemPrompt(activity)) }
     var memory by remember { mutableStateOf(YoAiRepository.getMemory(activity)) }
     var showConfig by remember { mutableStateOf(apiKey.isBlank() || model.isBlank()) }
     var endpointDraft by remember { mutableStateOf(endpoint) }
     var modelDraft by remember { mutableStateOf(model) }
     var keyDraft by remember { mutableStateOf(apiKey) }
+    var profiles by remember { mutableStateOf(YoAiProfileRepository.load(activity)) }
     var promptDraft by remember { mutableStateOf(systemPrompt) }
     var memoryDraft by remember { mutableStateOf(memory) }
     var draft by remember { mutableStateOf("") }
@@ -2680,9 +2685,12 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             IconButton(onClick = {
                 persist(listOf(YoAiMessage("assistant", "Новый диалог. Чем помочь?")))
             }) { Icon(Icons.Default.AddComment, "Новый диалог", tint = accent) }
+            IconButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }) {
+                Icon(Icons.Default.AccountCircle, "Профили ИИ", tint = accent)
+            }
             IconButton(onClick = {
                 endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
-                promptDraft = systemPrompt; memoryDraft = memory; showConfig = true
+                promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName; showConfig = true
             }) { Icon(Icons.Default.Settings, "Настроить ИИ", tint = accent) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -2734,7 +2742,9 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         title = { Text("Настройки YO! AI") },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Совместимый Chat Completions API. Ключ шифруется Android Keystore и хранится на устройстве.", color = YoMuted, fontSize = 11.sp)
+                Text("Профиль подключения", color = accent, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it }, label = { Text("Название профиля") }, singleLine = true)
+                Text("Совместимый Chat Completions API. Каждый профиль хранит свой адрес, модель и зашифрованный ключ.", color = YoMuted, fontSize = 11.sp)
                 OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, label = { Text("Адрес API") }, singleLine = true)
                 OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -2751,6 +2761,10 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 endpoint = endpointDraft.trim().ifBlank { "https://api.openai.com/v1" }
                 model = modelDraft.trim()
                 apiKey = keyDraft.trim()
+                profileName = profileNameDraft.trim().ifBlank { "Основной" }
+                if (activeProfileId.isBlank()) activeProfileId = java.util.UUID.randomUUID().toString()
+                YoAiProfileRepository.save(activity, YoAiProfile(activeProfileId, profileName, endpoint, model, apiKey))
+                profiles = YoAiProfileRepository.load(activity)
                 systemPrompt = promptDraft.trim()
                 memory = memoryDraft.trim()
                 prefs.edit().putString("endpoint", endpoint).putString("model", model).apply()
@@ -2761,6 +2775,59 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }) { Text("Сохранить", color = accent) }
         },
         dismissButton = { TextButton(onClick = { showConfig = false }) { Text("Закрыть") } }
+    )
+    if (showProfiles) AlertDialog(
+        onDismissRequest = { showProfiles = false },
+        title = { Text("Профили YO! AI") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("У каждого профиля свои API-адрес, модель и зашифрованный ключ.", color = YoMuted, fontSize = 11.sp)
+                profiles.forEach { profile ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val selected = YoAiProfileRepository.activate(activity, profile.id)
+                                if (selected != null) {
+                                    activeProfileId = selected.id
+                                    profileName = selected.name
+                                    endpoint = selected.endpoint
+                                    model = selected.model
+                                    apiKey = selected.apiKey
+                                    prefs.edit().putString("endpoint", endpoint).putString("model", model).apply()
+                                    YoAiRepository.saveApiKey(activity, apiKey)
+                                }
+                                showProfiles = false
+                            }
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(if (profile.id == activeProfileId) "✓ " + profile.name else profile.name, color = YoWhite)
+                                Text(profile.model.ifBlank { "Модель не указана" }, color = YoMuted, fontSize = 10.sp)
+                            }
+                        }
+                        IconButton(onClick = {
+                            YoAiProfileRepository.delete(activity, profile.id)
+                            profiles = YoAiProfileRepository.load(activity)
+                            if (profile.id == activeProfileId) {
+                                activeProfileId = ""
+                                profileName = "Основной"
+                                endpoint = "https://api.openai.com/v1"
+                                model = ""
+                                apiKey = ""
+                                prefs.edit().putString("endpoint", endpoint).putString("model", "").apply()
+                                YoAiRepository.saveApiKey(activity, "")
+                            }
+                        }) { Icon(Icons.Default.DeleteOutline, "Удалить профиль", tint = YoMuted) }
+                    }
+                }
+                if (profiles.isEmpty()) Text("Профилей пока нет. Создай первый через настройки.", color = YoMuted)
+            }
+        },
+        confirmButton = { TextButton(onClick = { showProfiles = false }) { Text("Готово", color = accent) } },
+        dismissButton = { TextButton(onClick = {
+            endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
+            promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = "Новый профиль"; showProfiles = false; showConfig = true
+        }) { Text("Добавить профиль", color = accent) } }
     )
 }
 
