@@ -2624,8 +2624,39 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             val answer = try {
                 if (local != null) local
                 else if (apiKey.isBlank() || model.isBlank()) "Настрой подключение к ИИ через шестерёнку. Локальные команды работают без API-ключа."
-                else withContext(Dispatchers.IO) {
-                    YoAiRepository.sendMessage(endpoint, model, apiKey, history, systemPrompt + "\n\n" + releaseContext, memory)
+                else {
+                    YoAiRepository.sendAgentMessage(
+                        endpoint, model, apiKey, history,
+                        systemPrompt + "\n\n" + releaseContext, memory
+                    ) { toolName, arguments ->
+                        when (toolName) {
+                            "open_app" -> {
+                                val query = arguments.optString("query").trim()
+                                if (query.isBlank()) "Не указано название приложения."
+                                else {
+                                    val matches = resolveAiAppMatches(query, apps)
+                                    when {
+                                        matches.size == 1 -> {
+                                            val app = matches.first()
+                                            runCatching { activity.launchApp(app.packageName) }
+                                                .fold({ "Приложение «${app.label}» запущено." }, { "Не удалось открыть «${app.label}»: ${it.message ?: "ошибка Android"}" })
+                                        }
+                                        matches.size > 1 -> "Найдено несколько приложений: ${matches.joinToString(", ") { it.label }}. Попроси пользователя уточнить выбор."
+                                        else -> "Приложение «$query» не найдено среди установленных."
+                                    }
+                                }
+                            }
+                            "open_settings" -> { onOpenSettings(); "Экран настроек YO! OS открыт." }
+                            "open_app_library" -> { onOpenAppLibrary(); "Библиотека приложений открыта." }
+                            "get_date_time" -> {
+                                val now = Date()
+                                "Дата: " + java.text.SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(now) +
+                                    "; время: " + java.text.SimpleDateFormat("HH:mm:ss z", Locale.getDefault()).format(now)
+                            }
+                            "list_apps" -> "Установленные приложения: " + apps.take(100).joinToString(", ") { it.label }
+                            else -> "Неизвестная функция: $toolName"
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 "Ошибка подключения: ${e.message ?: "неизвестная ошибка"}. Проверь адрес API, модель, ключ и интернет."
