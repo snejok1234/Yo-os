@@ -84,10 +84,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: yo-os-build-${{ github.run_number }}
-          name: YO! OS 3.3.7 — YO! AI Evolution (build ${{ github.run_number }})
+          name: YO! OS 3.3.8 — YO! AI Evolution (build ${{ github.run_number }})
           body: |
-            YOOS_VERSION_NAME=3.3.7
-            YOOS_VERSION_CODE=32
+            YOOS_VERSION_NAME=3.3.8
+            YOOS_VERSION_CODE=33
 
             YO! AI
             - Добавлен вызов функций приложения через OpenAI-compatible tool calling.
@@ -96,6 +96,7 @@ jobs:
             - Запросы к модели и выполнение действий разделены: помощник сообщает результат на основе ответа приложения.
             - Поддерживается до пяти последовательных шагов вызова функций в одном запросе.
             - Добавлена история отдельных диалогов: создание, переключение, автоматические названия и удаление.
+            - Добавлена персонализация YO! AI: стиль общения, подробность ответов, обращение и дополнительные инструкции.
 
             Обновления
             - Версия приложения и метаданные релиза синхронизированы.
