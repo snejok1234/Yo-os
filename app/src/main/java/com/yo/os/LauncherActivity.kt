@@ -12,6 +12,8 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2385,69 +2387,185 @@ private fun weatherIcon(code: Int, day: Boolean): String = when (code) {
 
 @Composable
 private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accent: Color, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenAppLibrary: () -> Unit) {
- val prefs=activity.getSharedPreferences("yo_ai",Context.MODE_PRIVATE)
- var endpoint by remember { mutableStateOf(prefs.getString("endpoint","https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
- var model by remember { mutableStateOf(prefs.getString("model","") ?: "") }
- var apiKey by remember { mutableStateOf(YoAiRepository.getApiKey(activity)) }
- var showConfig by remember { mutableStateOf(apiKey.isBlank() || model.isBlank()) }
- var endpointDraft by remember { mutableStateOf(endpoint) }; var modelDraft by remember { mutableStateOf(model) }; var keyDraft by remember { mutableStateOf(apiKey) }
- var draft by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
- var messages by remember { mutableStateOf(listOf(YoAiMessage("assistant","Привет. Я YO! AI. Могу отвечать на вопросы и выполнять команды: «открой Telegram», «настройки», «библиотека». Для общения с моделью настрой API через шестерёнку."))) }
- val scope=rememberCoroutineScope()
- fun send(){
-  val q=draft.trim(); if(q.isBlank() || busy)return
-  draft=""; val history=messages+YoAiMessage("user",q); messages=history; busy=true
-  scope.launch {
-   val cmd=q.lowercase(Locale.getDefault())
-   val local=when {
-    cmd=="настройки" || cmd=="открой настройки" -> {onOpenSettings();"Открываю настройки YO! OS."}
-    cmd=="библиотека" || cmd=="приложения" || cmd=="открой библиотеку" -> {onOpenAppLibrary();"Открываю библиотеку приложений."}
-    cmd.startsWith("открой ") || cmd.startsWith("запусти ") -> {
-     val name=q.substringAfter(' ').trim()
-     val app=apps.firstOrNull{it.label.contains(name,true) || name.contains(it.label,true)}
-     if(app!=null){activity.launchApp(app.packageName);"Запускаю «${app.label}»."}else "Не нашёл приложение «$name»."
+    val prefs = activity.getSharedPreferences("yo_ai", Context.MODE_PRIVATE)
+    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
+    var model by remember { mutableStateOf(prefs.getString("model", "") ?: "") }
+    var apiKey by remember { mutableStateOf(YoAiRepository.getApiKey(activity)) }
+    var systemPrompt by remember { mutableStateOf(YoAiRepository.getSystemPrompt(activity)) }
+    var memory by remember { mutableStateOf(YoAiRepository.getMemory(activity)) }
+    var showConfig by remember { mutableStateOf(apiKey.isBlank() || model.isBlank()) }
+    var endpointDraft by remember { mutableStateOf(endpoint) }
+    var modelDraft by remember { mutableStateOf(model) }
+    var keyDraft by remember { mutableStateOf(apiKey) }
+    var promptDraft by remember { mutableStateOf(systemPrompt) }
+    var memoryDraft by remember { mutableStateOf(memory) }
+    var draft by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember(activity) {
+        TextToSpeech(activity) { status -> ttsReady = status == TextToSpeech.SUCCESS }
     }
-    else -> null
-   }
-   val answer=try {
-    if(local!=null)local
-    else if(apiKey.isBlank() || model.isBlank())"Настрой подключение к ИИ через шестерёнку. Локальные команды работают без API-ключа."
-    else withContext(Dispatchers.IO){YoAiRepository.sendMessage(endpoint,model,apiKey,history)}
-   }catch(e:Exception){"Ошибка подключения: ${e.message ?: "неизвестная ошибка"}. Проверь адрес API, модель, ключ и интернет."}
-   messages=messages+YoAiMessage("assistant",answer); busy=false
-  }
- }
- Column(Modifier.fillMaxSize().padding(14.dp)){
-  Row(verticalAlignment=Alignment.CenterVertically){
-   IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Назад",tint=accent)}
-   Column(Modifier.weight(1f)){Text("YO! AI",color=YoWhite,fontSize=21.sp,fontWeight=FontWeight.Bold);Text(if(apiKey.isNotBlank()&&model.isNotBlank())"ИИ-ПОМОЩНИК ПОДКЛЮЧЁН" else "ЛОКАЛЬНЫЕ КОМАНДЫ · НАСТРОЙ API",color=YoMuted,fontSize=8.sp)}
-   IconButton(onClick={endpointDraft=endpoint;modelDraft=model;keyDraft=apiKey;showConfig=true}){Icon(Icons.Default.Settings,"Настроить ИИ",tint=accent)}
-  }
-  LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=8.dp)){
-   items(messages){m->Row(Modifier.fillMaxWidth(),horizontalArrangement=if(m.role=="user")Arrangement.End else Arrangement.Start){
-    Column(Modifier.widthIn(max=310.dp).clip(RoundedCornerShape(14.dp)).background(if(m.role=="user")accent.copy(alpha=.18f)else YoPanel).border(1.dp,if(m.role=="user")accent.copy(alpha=.4f)else YoBorder,RoundedCornerShape(14.dp)).padding(12.dp)){
-     Text(if(m.role=="user")"ТЫ" else "YO! AI",color=if(m.role=="user")accent else YoGold,fontSize=8.sp,fontWeight=FontWeight.Bold)
-     Text(m.content,color=YoWhite,fontSize=13.sp,lineHeight=19.sp)
+    DisposableEffect(tts) {
+        onDispose { runCatching { tts.stop(); tts.shutdown() } }
     }
-   }}
-   if(busy)item{Row(verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(16.dp),color=accent,strokeWidth=2.dp);Spacer(Modifier.width(8.dp));Text("YO! AI думает…",color=YoMuted,fontSize=11.sp)}}
-  }
-  Row(verticalAlignment=Alignment.CenterVertically){
-   OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("Напиши сообщение…")},maxLines=4)
-   IconButton(onClick=::send,enabled=draft.isNotBlank()&&!busy,modifier=Modifier.size(50.dp).background(accent,CircleShape)){Icon(Icons.Default.Send,"Отправить",tint=YoInk)}
-  }
- }
- if(showConfig)AlertDialog(onDismissRequest={showConfig=false},title={Text("Подключение YO! AI")},text={
-  Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text("Поддерживается OpenAI-compatible Chat Completions API. Ключ шифруется Android Keystore и хранится только на устройстве.",color=YoMuted,fontSize=11.sp)
-   OutlinedTextField(value=endpointDraft,onValueChange={endpointDraft=it},label={Text("Адрес API")},singleLine=true)
-   OutlinedTextField(value=modelDraft,onValueChange={modelDraft=it},label={Text("Модель")},singleLine=true)
-   OutlinedTextField(value=keyDraft,onValueChange={keyDraft=it},label={Text("API-ключ")},singleLine=true,visualTransformation=PasswordVisualTransformation())
-  }
- },confirmButton={TextButton(onClick={
-  endpoint=endpointDraft.trim().ifBlank{"https://api.openai.com/v1"};model=modelDraft.trim();apiKey=keyDraft.trim()
-  prefs.edit().putString("endpoint",endpoint).putString("model",model).apply();YoAiRepository.saveApiKey(activity,apiKey);showConfig=false
- }){Text("Сохранить",color=accent)}},dismissButton={TextButton(onClick={showConfig=false}){Text("Закрыть")}})
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) runCatching { tts.language = Locale("ru", "RU") }
+    }
+    var messages by remember {
+        mutableStateOf(
+            YoAiRepository.loadMessages(activity).ifEmpty {
+                listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение."))
+            }
+        )
+    }
+    val scope = rememberCoroutineScope()
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) draft = listOf(draft.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+    fun speak(text: String) {
+        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yo-ai-answer")
+        else Toast.makeText(activity, "Синтез речи ещё запускается", Toast.LENGTH_SHORT).show()
+    }
+    fun persist(next: List<YoAiMessage>) {
+        messages = next
+        YoAiRepository.saveMessages(activity, next)
+    }
+    fun send() {
+        val q = draft.trim()
+        if (q.isBlank() || busy) return
+        draft = ""
+        val history = messages + YoAiMessage("user", q)
+        persist(history)
+        busy = true
+        scope.launch {
+            val cmd = q.lowercase(Locale.getDefault())
+            val local = when {
+                cmd == "настройки" || cmd == "открой настройки" -> { onOpenSettings(); "Открываю настройки YO! OS." }
+                cmd == "библиотека" || cmd == "приложения" || cmd == "открой библиотеку" -> { onOpenAppLibrary(); "Открываю библиотеку приложений." }
+                cmd == "дата" || cmd == "какое сегодня число" -> "Сегодня " + java.text.SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date()) + "."
+                cmd == "время" || cmd == "сколько времени" -> "Сейчас " + java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) + "."
+                cmd.startsWith("открой ") || cmd.startsWith("запусти ") -> {
+                    val name = q.substringAfter(' ').trim()
+                    val app = apps.firstOrNull { it.label.contains(name, true) || name.contains(it.label, true) }
+                    if (app != null) { activity.launchApp(app.packageName); "Запускаю «${app.label}»." }
+                    else "Не нашёл приложение «$name»."
+                }
+                else -> null
+            }
+            val answer = try {
+                if (local != null) local
+                else if (apiKey.isBlank() || model.isBlank()) "Настрой подключение к ИИ через шестерёнку. Локальные команды работают без API-ключа."
+                else withContext(Dispatchers.IO) {
+                    YoAiRepository.sendMessage(endpoint, model, apiKey, history, systemPrompt, memory)
+                }
+            } catch (e: Exception) {
+                "Ошибка подключения: ${e.message ?: "неизвестная ошибка"}. Проверь адрес API, модель, ключ и интернет."
+            }
+            persist(messages + YoAiMessage("assistant", answer))
+            busy = false
+            if (autoVoice) speak(answer)
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = accent) }
+            Column(Modifier.weight(1f)) {
+                Text("YO! AI", color = YoWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(if (apiKey.isNotBlank() && model.isNotBlank()) "ИИ-ПОМОЩНИК ПОДКЛЮЧЁН" else "ЛОКАЛЬНЫЕ КОМАНДЫ · НАСТРОЙ API", color = YoMuted, fontSize = 8.sp)
+            }
+            IconButton(onClick = {
+                autoVoice = !autoVoice
+                prefs.edit().putBoolean("voice_auto", autoVoice).apply()
+            }) { Icon(if (autoVoice) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Автоозвучивание", tint = if (autoVoice) accent else YoMuted) }
+            IconButton(onClick = {
+                persist(listOf(YoAiMessage("assistant", "Новый диалог. Чем помочь?")))
+            }) { Icon(Icons.Default.AddComment, "Новый диалог", tint = accent) }
+            IconButton(onClick = {
+                endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
+                promptDraft = systemPrompt; memoryDraft = memory; showConfig = true
+            }) { Icon(Icons.Default.Settings, "Настроить ИИ", tint = accent) }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(messages) { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(14.dp)).background(if (message.role == "user") accent.copy(alpha = .18f) else YoPanel).border(1.dp, if (message.role == "user") accent.copy(alpha = .4f) else YoBorder, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                        Text(if (message.role == "user") "ТЫ" else "YO! AI", color = if (message.role == "user") accent else YoGold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(message.content, color = YoWhite, fontSize = 13.sp, lineHeight = 19.sp)
+                        if (message.role == "assistant") {
+                            TextButton(onClick = { speak(message.content) }, contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.VolumeUp, null, tint = accent, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Озвучить", color = accent, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (busy) item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("YO! AI думает…", color = YoMuted, fontSize = 11.sp)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори — YO! AI слушает")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                runCatching { speechLauncher.launch(intent) }
+                    .onFailure { Toast.makeText(activity, "На устройстве не найден сервис распознавания речи", Toast.LENGTH_LONG).show() }
+            }, enabled = !busy) {
+                Icon(Icons.Default.Mic, "Голосовой ввод", tint = accent)
+            }
+            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Напиши или надиктуй…") }, maxLines = 4)
+            IconButton(onClick = ::send, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).background(accent, CircleShape)) {
+                Icon(Icons.Default.Send, "Отправить", tint = YoInk)
+            }
+        }
+        Text(if (autoVoice) "Голосовой ввод доступен · ответы озвучиваются автоматически" else "Голосовой ввод доступен · нажми «Озвучить» для ответа", color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
+    }
+    if (showConfig) AlertDialog(
+        onDismissRequest = { showConfig = false },
+        title = { Text("Настройки YO! AI") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Совместимый Chat Completions API. Ключ шифруется Android Keystore и хранится на устройстве.", color = YoMuted, fontSize = 11.sp)
+                OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, label = { Text("Адрес API") }, singleLine = true)
+                OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, label = { Text("Модель") }, singleLine = true)
+                OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                HorizontalDivider()
+                Text("Характер YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
+                Text("Память", color = accent, fontWeight = FontWeight.SemiBold)
+                Text("Факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 10.sp)
+                OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, label = { Text("Память YO! AI") }, minLines = 2, maxLines = 4)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                endpoint = endpointDraft.trim().ifBlank { "https://api.openai.com/v1" }
+                model = modelDraft.trim()
+                apiKey = keyDraft.trim()
+                systemPrompt = promptDraft.trim()
+                memory = memoryDraft.trim()
+                prefs.edit().putString("endpoint", endpoint).putString("model", model).apply()
+                YoAiRepository.saveApiKey(activity, apiKey)
+                YoAiRepository.saveSystemPrompt(activity, systemPrompt)
+                YoAiRepository.saveMemory(activity, memory)
+                showConfig = false
+            }) { Text("Сохранить", color = accent) }
+        },
+        dismissButton = { TextButton(onClick = { showConfig = false }) { Text("Закрыть") } }
+    )
 }
 
 @Composable
