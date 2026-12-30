@@ -2471,17 +2471,26 @@ private fun resolveAiAppMatches(query: String, apps: List<Launchable>): List<Lau
     val target = normalizeAiCommand(query)
     if (target.isBlank()) return emptyList()
     val aliases = listOf(
-        setOf("telegram", "телеграм", "телега", "телегу", "тг"),
-        setOf("whatsapp", "ватсап", "вотсап", "вацап", "ватсапп"),
-        setOf("instagram", "инстаграм", "инста"),
-        setOf("youtube", "ютуб", "ютюб"),
-        setOf("chrome", "хром", "гугл хром"),
-        setOf("tiktok", "тикток"),
-        setOf("discord", "дискорд"),
-        setOf("spotify", "спотифай"),
-        setOf("vk", "вк", "вконтакте")
+        setOf("telegram", "телеграм", "телеграмм", "телега", "телегу", "тележка", "тг"),
+        setOf("whatsapp", "ватсап", "вотсап", "вацап", "ватсапп", "вацапчик"),
+        setOf("instagram", "инстаграм", "инста", "инсту"),
+        setOf("youtube", "ютуб", "ютюб", "ютубчик"),
+        setOf("chrome", "хром", "гугл хром", "браузер хром"),
+        setOf("tiktok", "тикток", "тик ток"),
+        setOf("discord", "дискорд", "дис"),
+        setOf("spotify", "спотифай", "споти"),
+        setOf("vk", "вк", "вконтакте", "контакт"),
+        setOf("google", "гугл", "поиск гугл"),
+        setOf("gmail", "почта", "джимейл", "гмейл"),
+        setOf("maps", "карты", "гугл карты", "навигатор"),
+        setOf("camera", "камера", "фотик")
     )
-    val alias = aliases.firstOrNull { group -> group.any { it == target || target in it || it in target } }
+    val alias = aliases.firstOrNull { group ->
+        group.any { candidate ->
+            val normalized = normalizeAiCommand(candidate)
+            target == normalized || target.endsWith(" $normalized") || target.startsWith("$normalized ")
+        }
+    }
     val scored = apps.map { app ->
         val label = normalizeAiCommand(app.label)
         val score = when {
@@ -2583,7 +2592,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 launchVerbs.any { verb -> word == verb || (minOf(word.length, verb.length) >= 5 && aiEditDistance(word, verb) <= 1) }
             }
             val launchTarget = if (verbIndex >= 0) words.drop(verbIndex + 1)
-                .filterNot { it in setOf("мне", "пожалуйста", "приложение", "приложения", "апку", "апп", "в", "на", "мессенджер") }
+                .filterNot { it in setOf("мне", "меня", "мой", "моя", "мое", "мои", "пожалуйста", "приложение", "приложения", "апку", "апп", "аппку", "прогу", "приложуху", "в", "на", "мессенджер", "соцсеть", "браузер") }
                 .joinToString(" ") else ""
             val local = when {
                 cmd == "настройки" || cmd == "параметры" ||
@@ -2747,20 +2756,6 @@ private fun SettingsScreen(
    .onFailure{Toast.makeText(activity,"Ошибка восстановления: "+(it.message ?: "неверный файл"),Toast.LENGTH_LONG).show()}
  }
  var city by remember{mutableStateOf(activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).getString("city","") ?: "")}
- var releases by remember{mutableStateOf<List<YoRelease>>(emptyList())}
- var checking by remember{mutableStateOf(false)}
- var errorText by remember{mutableStateOf<String?>(null)}
- var downloadId by remember{mutableStateOf(activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE).getLong("yo_update_download_id",-1L).takeIf{it>0})}
- val scope=rememberCoroutineScope()
- val currentCode=remember{UpdateRepository.currentVersionCode(activity)}
- fun checkUpdates(){scope.launch{
-  checking=true; errorText=null
-  try{releases=withContext(Dispatchers.IO){UpdateRepository.fetchReleases()}; if(releases.isEmpty()) errorText="Нет опубликованных версий с метаданными."}
-  catch(e:Exception){errorText=e.message ?: "Не удалось проверить обновления."}
-  finally{checking=false}
- }}
- LaunchedEffect(Unit){checkUpdates()}
- val update=releases.filter{it.versionCode>currentCode}.maxByOrNull{it.versionCode}
  val palette=listOf(0xFF9B83D5.toInt(),0xFFFFA33A.toInt(),0xFF22D3EE.toInt(),0xFFA3E635.toInt(),0xFFE879F9.toInt(),0xFF60A5FA.toInt(),0xFF34D399.toInt(),0xFFF4F0E9.toInt())
  val selected=accent.toArgb()
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=28.dp)){
@@ -2792,17 +2787,8 @@ private fun SettingsScreen(
   item{SettingsSection("Погода","Город погодного модуля. Геолокация не используется.",accent){OutlinedTextField(value=city,onValueChange={city=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Город")});Button(onClick={activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).edit().putString("city",city.trim()).apply();Toast.makeText(activity,"Город сохранён",Toast.LENGTH_SHORT).show()},enabled=city.isNotBlank()){Text("Сохранить")}}}
   item{SettingsSection("Жесты","Действия для свайпов, двойного и долгого нажатия.",accent){OutlinedButton(onClick=onGestures,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Gesture,null);Text("Настроить жесты")}}}
   item{SettingsSection("Резервная копия","Категории, рабочее пространство, жесты и оформление. Android-виджеты и разрешения не переносятся.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={exportLauncher.launch("yo-os-backup.json")}){Text("Экспорт")};OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json","*/*"))}){Text("Импорт")}}}}
-  item{SettingsSection("Обновления YO! OS","Проверка и установка новых версий.",accent){
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Установлена "+UpdateRepository.currentVersionName(activity),color=YoWhite,modifier=Modifier.weight(1f),fontSize=12.sp);TextButton(onClick=::checkUpdates,enabled=!checking){Text(if(checking)"Проверяю…" else "Проверить")}}
-   if(checking)LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
-   errorText?.let{Text(it,color=YoMuted,fontSize=11.sp)}
-   if(update!=null){Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha=.12f)).padding(12.dp)){
-    Text("Доступно обновление",color=accent,fontWeight=FontWeight.Bold);Text("YO! OS "+update.versionName+" · build "+update.versionCode,color=YoWhite)
-    Text(update.notes,color=YoMuted,fontSize=11.sp)
-    Button(onClick={runCatching{val id=UpdateRepository.enqueueDownload(activity,update);downloadId=id;activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE).edit().putLong("yo_update_download_id",id).apply();Toast.makeText(activity,"Загрузка началась. После завершения нажми «Установить».",Toast.LENGTH_LONG).show()}.onFailure{Toast.makeText(activity,"Ошибка загрузки: "+(it.message ?: "неизвестная ошибка"),Toast.LENGTH_LONG).show()}},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Download,null);Text("Скачать APK")}
-   }}else if(releases.isNotEmpty())Text("Установлена последняя опубликованная версия.",color=YoWhite,fontSize=12.sp)
-   if(downloadId!=null)OutlinedButton(onClick={if(!UpdateRepository.openDownloadedInstaller(activity,downloadId!!))Toast.makeText(activity,"Файл ещё не загружен. Дождись уведомления.",Toast.LENGTH_LONG).show()},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.InstallMobile,null);Text("Установить скачанное")}
-   OutlinedButton(onClick=onVersionHistory,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Text("История версий")}
+  item{SettingsSection("История версий","Список опубликованных версий и изменений YO! OS.",accent){
+   OutlinedButton(onClick=onVersionHistory,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Text("Открыть историю версий")}
   }}
   item{SettingsSection("Доступы Android","Для статистики нужен специальный Usage Access. Для ленты уведомлений — отдельный доступ.",accent){OutlinedButton(onClick={activity.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Доступ к статистике")};OutlinedButton(onClick={activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()){Text("Доступ к уведомлениям")}}}
   item{Text("YO! OS · PERSONAL SYSTEM",color=YoMuted,fontSize=9.sp,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)}
