@@ -74,11 +74,11 @@ object UpdateRepository {
             append("Актуальные сведения о версиях YO! OS. Установлена версия ")
             append(installedName).append(" (versionCode ").append(installedCode).append(").")
             releases.take(12).forEach { release ->
-                append("\\n\\n").append(release.versionName ?: release.title)
-                    .append(" (versionCode ").append(release.versionCode).append("):\\n")
+                append("\n\n").append(release.versionName ?: release.title)
+                    .append(" (versionCode ").append(release.versionCode).append("):\n")
                 append(release.notes.ifBlank { "Описание изменений не опубликовано." })
             }
-            append("\\n\\nИспользуй эти данные для вопросов об обновлениях и истории версий. Не выдумывай изменения, которых нет в списке.")
+            append("\n\nИспользуй эти данные для вопросов об обновлениях и истории версий. Не выдумывай изменения, которых нет в списке.")
         }
 
     fun enqueueDownload(context: Context, release: YoRelease): Long {
