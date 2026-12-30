@@ -84,13 +84,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: yo-os-build-${{ github.run_number }}
-          name: YO! OS 3.1.1 — тест обновления (build ${{ github.run_number }})
+          name: YO! OS 3.2.0 — YO! AI (build ${{ github.run_number }})
           body: |
-            YOOS_VERSION_NAME=3.1.1
-            YOOS_VERSION_CODE=22
+            YOOS_VERSION_NAME=3.2.0
+            YOOS_VERSION_CODE=23
 
-            Тестовый релиз для проверки встроенного механизма обновлений YO! OS.
-            Функциональных изменений нет.
+            - YO! AI: встроенный чат-помощник и локальные команды лаунчера.
+            - Настройка OpenAI-compatible API; API-ключ хранится на устройстве.
+            - Исправлено отображение версии и сортировка обновлений.
+            - Исправлена обработка выбора цветового акцента.
+            - Добавлены проверка обновлений, загрузка APK и история версий.
+            - Добавлено разрешение Usage Access и обновлена статистика экранного времени.
+            - Сохранена совместимость существующих настроек и резервных копий.
           prerelease: true
           files: app/build/outputs/apk/release/app-release.apk
         env:
