@@ -2572,6 +2572,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var chats by remember { mutableStateOf(YoAiChatRepository.load(activity)) }
     var activeChatId by remember { mutableStateOf(YoAiChatRepository.activeId(activity)) }
     var showChats by remember { mutableStateOf(false) }
+    var pendingDeleteChatId by remember { mutableStateOf<String?>(null) }
     var messages by remember {
         mutableStateOf(
             chats.firstOrNull { it.id == activeChatId }?.messages
@@ -2808,22 +2809,37 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                                 Text(chat.messages.count { it.role == "user" }.toString() + " сообщений", color = YoMuted, fontSize = 10.sp)
                             }
                         }
-                        IconButton(onClick = {
-                            YoAiChatRepository.delete(activity, chat.id)
-                            chats = YoAiChatRepository.load(activity)
-                            if (chat.id == activeChatId) {
-                                val next = chats.firstOrNull() ?: YoAiChatRepository.create(activity)
-                                chats = YoAiChatRepository.load(activity)
-                                activeChatId = next.id
-                                messages = next.messages
-                            }
-                        }) { Icon(Icons.Default.DeleteOutline, "Удалить диалог", tint = YoMuted) }
+                        IconButton(onClick = { pendingDeleteChatId = chat.id }) {
+                            Icon(Icons.Default.DeleteOutline, "Удалить диалог", tint = YoMuted)
+                        }
                     }
                 }
                 if (chats.isEmpty()) Text("История пока пуста.", color = YoMuted)
             }
         },
         confirmButton = { TextButton(onClick = { showChats = false }) { Text("Готово", color = accent) } }
+    )
+    if (pendingDeleteChatId != null) AlertDialog(
+        onDismissRequest = { pendingDeleteChatId = null },
+        title = { Text("Удалить диалог?") },
+        text = { Text("Переписка будет удалена с устройства. Это действие нельзя отменить.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val id = pendingDeleteChatId
+                if (id != null) {
+                    YoAiChatRepository.delete(activity, id)
+                    chats = YoAiChatRepository.load(activity)
+                    if (id == activeChatId) {
+                        val next = chats.firstOrNull() ?: YoAiChatRepository.create(activity)
+                        chats = YoAiChatRepository.load(activity)
+                        activeChatId = next.id
+                        messages = next.messages
+                    }
+                }
+                pendingDeleteChatId = null
+            }) { Text("Удалить", color = Color(0xFFE57373)) }
+        },
+        dismissButton = { TextButton(onClick = { pendingDeleteChatId = null }) { Text("Отмена", color = accent) } }
     )
     if (showConfig) AlertDialog(
         onDismissRequest = { showConfig = false },
