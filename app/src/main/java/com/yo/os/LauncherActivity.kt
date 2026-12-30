@@ -2826,7 +2826,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         confirmButton = { TextButton(onClick = { showProfiles = false }) { Text("Готово", color = accent) } },
         dismissButton = { TextButton(onClick = {
             endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
-            promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = "Новый профиль"; showProfiles = false; showConfig = true
+            activeProfileId = ""; promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = "Новый профиль"; showProfiles = false; showConfig = true
         }) { Text("Добавить профиль", color = accent) } }
     )
 }
