@@ -96,7 +96,7 @@ object YoAiRepository {
 
     private fun tools(): JSONArray = JSONArray().apply {
         put(tool("open_app", "Найти и открыть установленное приложение по его названию или разговорному обозначению.",
-            JSONObject().put("query", stringProperty("Название приложения, например Telegram или телега.")), "query"))
+            stringProperty("Название приложения, например Telegram или телега.")))
         put(tool("open_settings", "Открыть настройки YO! OS.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
         put(tool("open_app_library", "Открыть библиотеку установленных приложений.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
         put(tool("get_date_time", "Получить текущие системные дату, время и часовой пояс телефона.", JSONObject().put("type", "object").put("properties", JSONObject()).put("additionalProperties", false)))
