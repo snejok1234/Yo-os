@@ -84,10 +84,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: yo-os-build-${{ github.run_number }}
-          name: YO! OS 3.3.4 — Natural AI commands (build ${{ github.run_number }})
+          name: YO! OS 3.3.5 — Natural AI commands (build ${{ github.run_number }})
           body: |
-            YOOS_VERSION_NAME=3.3.4
-            YOOS_VERSION_CODE=28
+            YOOS_VERSION_NAME=3.3.5
+            YOOS_VERSION_CODE=29
 
             YO! AI
             - Добавлен более гибкий разбор голосовых и текстовых команд запуска приложений.
@@ -98,7 +98,7 @@ jobs:
             Обновления
             - Восстановлен компактный экран проверки и загрузки обновлений.
             - Исправлена передача APK установщику и обработка разрешения на установку приложений.
-            - История версий сортируется по дате публикации релиза.
+            - История версий сортируется по дате публикации релиза и загружает до 100 релизов, чтобы не пропускать новые версии.
           prerelease: true
           files: app/build/outputs/apk/release/app-release.apk
         env:
