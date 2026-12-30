@@ -2544,6 +2544,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var verbosityDraft by remember { mutableStateOf(aiVerbosity) }
     var customInstructionsDraft by remember { mutableStateOf(aiCustomInstructions) }
     var nicknameDraft by remember { mutableStateOf(aiNickname) }
+    var settingsTab by remember { mutableStateOf("Персонализация") }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
@@ -2828,7 +2829,14 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         onDismissRequest = { showConfig = false },
         title = { Text("Настройки YO! AI") },
         text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Управляй тем, как YO! AI выглядит в общении и как работает.", color = YoMuted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Персонализация", "Профиль", "Память").forEach { tab ->
+                        FilterChip(selected = settingsTab == tab, onClick = { settingsTab = tab }, label = { Text(tab, fontSize = 10.sp) })
+                    }
+                }
+                if (settingsTab == "Профиль") {
                 Text("Профиль подключения", color = accent, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it }, label = { Text("Название профиля") }, singleLine = true)
                 Text("Совместимый Chat Completions API. Каждый профиль хранит свой адрес, модель и зашифрованный ключ.", color = YoMuted, fontSize = 11.sp)
@@ -2856,7 +2864,29 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
                 Text("Память", color = accent, fontWeight = FontWeight.SemiBold)
                 Text("Факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 10.sp)
-                OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, label = { Text("Память YO! AI") }, minLines = 2, maxLines = 4)
+                } else if (settingsTab == "Персонализация") {
+                    Text("Персонализация", color = accent, fontWeight = FontWeight.SemiBold)
+                    Text("Настрой характер, стиль и степень подробности ответов.", color = YoMuted, fontSize = 11.sp)
+                    OutlinedTextField(value = nicknameDraft, onValueChange = { nicknameDraft = it }, label = { Text("Как к тебе обращаться") }, singleLine = true)
+                    Text("Стиль общения", color = YoMuted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("Естественный", "Дружелюбный", "Деловой").forEach { option ->
+                            FilterChip(selected = toneDraft == option, onClick = { toneDraft = option }, label = { Text(option, fontSize = 10.sp) })
+                        }
+                    }
+                    Text("Подробность ответов", color = YoMuted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("Кратко", "Сбалансированно", "Подробно").forEach { option ->
+                            FilterChip(selected = verbosityDraft == option, onClick = { verbosityDraft = option }, label = { Text(option, fontSize = 10.sp) })
+                        }
+                    }
+                    OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, label = { Text("Дополнительные инструкции") }, minLines = 3, maxLines = 6)
+                    OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
+                } else {
+                    Text("Память YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
+                    Text("Сохраняй устойчивые факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 11.sp)
+                    OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, label = { Text("Долговременная память") }, minLines = 5, maxLines = 10)
+                }
             }
         },
         confirmButton = {
