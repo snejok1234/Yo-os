@@ -2435,6 +2435,80 @@ private fun weatherIcon(code: Int, day: Boolean): String = when (code) {
 
 
 @Composable
+private fun normalizeAiCommand(value: String): String =
+    value.lowercase(Locale.ROOT).replace('ё', 'е')
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim().replace(Regex("\\s+"), " ")
+
+private fun aiEditDistance(a: String, b: String): Int {
+    if (a == b) return 0
+    if (a.isEmpty()) return b.length
+    if (b.isEmpty()) return a.length
+    var previous = IntArray(b.length + 1) { it }
+    for (i in a.indices) {
+        val current = IntArray(b.length + 1)
+        current[0] = i + 1
+        for (j in b.indices) {
+            val cost = if (a[i] == b[j]) 0 else 1
+            current[j + 1] = minOf(
+                current[j] + 1,
+                previous[j + 1] + 1,
+                previous[j] + cost
+            )
+        }
+        previous = current
+    }
+    return previous[b.length]
+}
+
+private fun aiWordSimilarity(a: String, b: String): Double {
+    if (a == b) return 1.0
+    if (a.length < 3 || b.length < 3) return 0.0
+    val distance = aiEditDistance(a, b)
+    return 1.0 - distance.toDouble() / maxOf(a.length, b.length)
+}
+
+private fun resolveAiAppMatches(query: String, apps: List<Launchable>): List<Launchable> {
+    val target = normalizeAiCommand(query)
+    if (target.isBlank()) return emptyList()
+    val aliases = listOf(
+        setOf("telegram", "телеграм", "телега", "телегу", "тг"),
+        setOf("whatsapp", "ватсап", "вотсап", "вацап", "ватсапп"),
+        setOf("instagram", "инстаграм", "инста"),
+        setOf("youtube", "ютуб", "ютюб"),
+        setOf("chrome", "хром", "гугл хром"),
+        setOf("tiktok", "тикток"),
+        setOf("discord", "дискорд"),
+        setOf("spotify", "спотифай"),
+        setOf("vk", "вк", "вконтакте")
+    )
+    val alias = aliases.firstOrNull { group -> group.any { it == target || target in it || it in target } }
+    val scored = apps.map { app ->
+        val label = normalizeAiCommand(app.label)
+        val score = when {
+            label == target -> 1.0
+            alias != null && alias.any { normalizeAiCommand(it) == label } -> 1.0
+            label.contains(target) || target.contains(label) -> 0.94
+            else -> {
+                val wanted = target.split(' ').filter { it.length > 1 }
+                val actual = label.split(' ').filter { it.length > 1 }
+                if (wanted.isEmpty() || actual.isEmpty()) 0.0
+                else {
+                    val matches = wanted.map { word -> actual.maxOfOrNull { aiWordSimilarity(word, it) } ?: 0.0 }
+                    val strong = matches.count { it >= 0.72 }.toDouble() / wanted.size
+                    val average = matches.average()
+                    strong * 0.65 + average * 0.35
+                }
+            }
+        }
+        app to score
+    }.filter { it.second >= 0.70 }
+        .sortedByDescending { it.second }
+    if (scored.isEmpty()) return emptyList()
+    val best = scored.first().second
+    return scored.filter { best - it.second < 0.10 }.take(3).map { it.first }
+}
+
 private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accent: Color, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenAppLibrary: () -> Unit) {
     val prefs = activity.getSharedPreferences("yo_ai", Context.MODE_PRIVATE)
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
@@ -2502,17 +2576,39 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         persist(history)
         busy = true
         scope.launch {
-            val cmd = q.lowercase(Locale.getDefault())
+            val cmd = normalizeAiCommand(q)
+            val words = cmd.split(' ').filter { it.isNotBlank() }
+            val launchVerbs = listOf("открой", "открыть", "откройте", "запусти", "запустить", "запускай", "зайди", "зайти", "перейди", "перейти", "включи", "покажи")
+            val verbIndex = words.indexOfFirst { word ->
+                launchVerbs.any { verb -> word == verb || (minOf(word.length, verb.length) >= 5 && aiEditDistance(word, verb) <= 1) }
+            }
+            val launchTarget = if (verbIndex >= 0) words.drop(verbIndex + 1)
+                .filterNot { it in setOf("мне", "пожалуйста", "приложение", "приложения", "апку", "апп", "в", "на", "мессенджер") }
+                .joinToString(" ") else ""
             val local = when {
-                cmd == "настройки" || cmd == "открой настройки" -> { onOpenSettings(); "Открываю настройки YO! OS." }
-                cmd == "библиотека" || cmd == "приложения" || cmd == "открой библиотеку" -> { onOpenAppLibrary(); "Открываю библиотеку приложений." }
-                cmd == "дата" || cmd == "какое сегодня число" -> "Сегодня " + java.text.SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date()) + "."
-                cmd == "время" || cmd == "сколько времени" -> "Сейчас " + java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) + "."
-                cmd.startsWith("открой ") || cmd.startsWith("запусти ") -> {
-                    val name = q.substringAfter(' ').trim()
-                    val app = apps.firstOrNull { it.label.contains(name, true) || name.contains(it.label, true) }
-                    if (app != null) { activity.launchApp(app.packageName); "Запускаю «${app.label}»." }
-                    else "Не нашёл приложение «$name»."
+                cmd == "настройки" || cmd == "параметры" ||
+                    (launchTarget.isNotBlank() && (launchTarget == "настройки" || launchTarget == "параметры" || aiWordSimilarity(launchTarget, "настройки") >= 0.82)) -> {
+                    onOpenSettings(); "Открываю настройки YO! OS."
+                }
+                cmd in setOf("библиотека", "приложения", "все приложения", "список приложений") ||
+                    (launchTarget.isNotBlank() && launchTarget in setOf("библиотека", "приложения", "все приложения", "список приложений", "приложухи", "аппки")) -> {
+                    onOpenAppLibrary(); "Открываю библиотеку приложений."
+                }
+                cmd in setOf("дата", "какое сегодня число", "какое число") ->
+                    "Сегодня " + java.text.SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date()) + "."
+                cmd in setOf("время", "сколько времени", "который час") ->
+                    "Сейчас " + java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) + "."
+                verbIndex >= 0 && launchTarget.isNotBlank() -> {
+                    val matches = resolveAiAppMatches(launchTarget, apps)
+                    when {
+                        matches.size == 1 -> {
+                            val app = matches.first()
+                            activity.launchApp(app.packageName)
+                            "Запускаю «${app.label}»."
+                        }
+                        matches.size > 1 -> "Нашёл несколько похожих приложений: ${matches.joinToString(" или ") { it.label }}. Уточни, какое открыть."
+                        else -> "Не нашёл приложение «$launchTarget». Попробуй назвать его иначе или открой библиотеку приложений."
+                    }
                 }
                 else -> null
             }
