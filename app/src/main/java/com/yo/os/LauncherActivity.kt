@@ -565,7 +565,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("YO! OS обновилась", color = Color(0xFF9B83D5), fontWeight = FontWeight.Bold)
-                            Text("Версия 3.3.1", color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Версия 3.4.0", color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
                     },
                     text = {
