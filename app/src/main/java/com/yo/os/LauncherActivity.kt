@@ -2756,6 +2756,22 @@ private fun SettingsScreen(
    .onFailure{Toast.makeText(activity,"Ошибка восстановления: "+(it.message ?: "неверный файл"),Toast.LENGTH_LONG).show()}
  }
  var city by remember{mutableStateOf(activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).getString("city","") ?: "")}
+ var releases by remember{mutableStateOf<List<YoRelease>>(emptyList())}
+ var checkingUpdates by remember{mutableStateOf(false)}
+ var updateError by remember{mutableStateOf<String?>(null)}
+ val updatePrefs=remember{activity.getSharedPreferences("yo_launcher",Context.MODE_PRIVATE)}
+ val installedCode=remember{UpdateRepository.currentVersionCode(activity)}
+ var downloadId by remember{mutableStateOf(updatePrefs.getLong("yo_update_download_id",-1L).takeIf{it>0 && updatePrefs.getInt("yo_update_download_version_code",-1)>installedCode})}
+ val updateScope=rememberCoroutineScope()
+ fun checkUpdates(){updateScope.launch{
+  checkingUpdates=true; updateError=null
+  try{releases=withContext(Dispatchers.IO){UpdateRepository.fetchReleases()}; if(releases.isEmpty()) updateError="Не удалось найти опубликованные APK-релизы."}
+  catch(e:Exception){updateError=e.message ?: "Не удалось проверить обновления."}
+  finally{checkingUpdates=false}
+ }}
+ LaunchedEffect(Unit){checkUpdates()}
+ val availableUpdate=releases.firstOrNull{it.versionCode>installedCode}
+
  val palette=listOf(0xFF9B83D5.toInt(),0xFFFFA33A.toInt(),0xFF22D3EE.toInt(),0xFFA3E635.toInt(),0xFFE879F9.toInt(),0xFF60A5FA.toInt(),0xFF34D399.toInt(),0xFFF4F0E9.toInt())
  val selected=accent.toArgb()
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=28.dp)){
@@ -2787,6 +2803,31 @@ private fun SettingsScreen(
   item{SettingsSection("Погода","Город погодного модуля. Геолокация не используется.",accent){OutlinedTextField(value=city,onValueChange={city=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Город")});Button(onClick={activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).edit().putString("city",city.trim()).apply();Toast.makeText(activity,"Город сохранён",Toast.LENGTH_SHORT).show()},enabled=city.isNotBlank()){Text("Сохранить")}}}
   item{SettingsSection("Жесты","Действия для свайпов, двойного и долгого нажатия.",accent){OutlinedButton(onClick=onGestures,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Gesture,null);Text("Настроить жесты")}}}
   item{SettingsSection("Резервная копия","Категории, рабочее пространство, жесты и оформление. Android-виджеты и разрешения не переносятся.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={exportLauncher.launch("yo-os-backup.json")}){Text("Экспорт")};OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json","*/*"))}){Text("Импорт")}}}}
+  item{SettingsSection("Обновление системы","Проверка и установка новой версии. Подробности изменений — в истории версий.",accent){
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("Установлена " + UpdateRepository.currentVersionName(activity),color=YoWhite,fontSize=12.sp)
+     Text(if(checkingUpdates) "Проверяю наличие обновлений…" else "Проверка доступных версий",color=YoMuted,fontSize=10.sp)
+    }
+    TextButton(onClick=::checkUpdates,enabled=!checkingUpdates){Text(if(checkingUpdates) "…" else "Проверить")}
+   }
+   if(checkingUpdates)LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
+   updateError?.let{Text(it,color=YoMuted,fontSize=11.sp)}
+   if(availableUpdate!=null){
+    Text("Доступна YO! OS " + (availableUpdate.versionName ?: "новая версия"),color=accent,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    Button(onClick={
+     runCatching{
+      val id=UpdateRepository.enqueueDownload(activity,availableUpdate)
+      downloadId=id
+      updatePrefs.edit().putLong("yo_update_download_id",id).putInt("yo_update_download_version_code",availableUpdate.versionCode).apply()
+      Toast.makeText(activity,"Загрузка началась. После уведомления нажми «Установить APK».",Toast.LENGTH_LONG).show()
+     }.onFailure{Toast.makeText(activity,"Ошибка загрузки: "+(it.message ?: "неизвестная ошибка"),Toast.LENGTH_LONG).show()}
+    },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Download,null);Text("Скачать обновление")}
+   } else if(!checkingUpdates && updateError==null && releases.isNotEmpty()) {
+    Text("Установлена последняя опубликованная версия.",color=YoWhite,fontSize=11.sp)
+   }
+   if(downloadId!=null)OutlinedButton(onClick={UpdateRepository.openDownloadedInstaller(activity,downloadId!!)},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.InstallMobile,null);Text("Установить APK")}
+  }}
   item{SettingsSection("История версий","Список опубликованных версий и изменений YO! OS.",accent){
    OutlinedButton(onClick=onVersionHistory,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Text("Открыть историю версий")}
   }}
