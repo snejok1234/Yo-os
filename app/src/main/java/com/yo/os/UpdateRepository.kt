@@ -37,8 +37,10 @@ object UpdateRepository {
             val status = connection.responseCode
             if (status !in 200..299) error("GitHub вернул HTTP $status")
             val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-            return (0 until array.length()).mapNotNull { index ->
-                val release = array.optJSONObject(index) ?: return@mapNotNull null
+            val orderedReleases = (0 until array.length())
+                .mapNotNull { array.optJSONObject(it) }
+                .sortedByDescending { it.optString("published_at", "") }
+            return orderedReleases.mapNotNull { release ->
                 if (release.optBoolean("draft", false)) return@mapNotNull null
                 val body = release.optString("body", "")
                 val versionCode = Regex("(?m)^YOOS_VERSION_CODE=(\\d+)\\s*$")
@@ -92,10 +94,36 @@ object UpdateRepository {
     }
 
     fun openDownloadedInstaller(context: Context, id: Long): Boolean {
-        val uri = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(id) ?: return false
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+        val status: Int
+        val reason: Int
+        cursor.use {
+            if (it == null || !it.moveToFirst()) {
+                android.widget.Toast.makeText(context, "Загрузка не найдена. Скачай обновление ещё раз.", android.widget.Toast.LENGTH_LONG).show()
+                return false
+            }
+            status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+        }
+        if (status != DownloadManager.STATUS_SUCCESSFUL) {
+            val message = when (status) {
+                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> "Загрузка ещё не завершена. Подожди уведомления о завершении."
+                DownloadManager.STATUS_FAILED -> "Не удалось скачать APK (код ошибки $reason). Проверь интернет и попробуй снова."
+                else -> "Файл обновления пока недоступен."
+            }
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
             return false
+        }
+        val uri = manager.getUriForDownloadedFile(id)
+        if (uri == null) {
+            android.widget.Toast.makeText(context, "Скачанный APK не найден. Запусти загрузку ещё раз.", android.widget.Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            android.widget.Toast.makeText(context, "Разреши установку приложений для YO! OS, затем снова нажми «Установить APK».", android.widget.Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
         }
         context.startActivity(
             Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
