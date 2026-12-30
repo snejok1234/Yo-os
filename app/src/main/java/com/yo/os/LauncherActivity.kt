@@ -239,6 +239,13 @@ private val searchEngines = listOf(
 @Composable
 private fun YoLauncherTheme(activity: LauncherActivity) {
     var screen by remember { mutableStateOf(Screen.Home) }
+    val installedVersionCode = remember { UpdateRepository.currentVersionCode(activity) }
+    var showWhatsNew by remember {
+        mutableStateOf(
+            installedVersionCode > activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                .getInt("whats_new_seen_version", 0)
+        )
+    }
     var accentArgb by remember { mutableIntStateOf(
         activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
             .getInt("accent", 0xFFA855F7.toInt())
@@ -540,6 +547,39 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                         FloatingActionButton(onClick = { screen = Screen.AppLibrary }, containerColor = YoGold, contentColor = YoInk, shape = CircleShape) { Icon(Icons.Default.Search, contentDescription = "Поиск") }
                     }
                 }
+            }
+            if (showWhatsNew) {
+                AlertDialog(
+                    onDismissRequest = {
+                        showWhatsNew = false
+                        activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                            .edit().putInt("whats_new_seen_version", installedVersionCode).apply()
+                    },
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("YO! OS обновилась", color = Color(0xFF9B83D5), fontWeight = FontWeight.Bold)
+                            Text("Версия 3.3.1", color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    text = {
+                        Column(
+                            Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Text("YO! AI", color = YoGold, fontWeight = FontWeight.SemiBold)
+                            Text("• Лучше понимает сообщения с опечатками, пропущенными буквами, сленгом и неточными формулировками. Учитывает контекст и не требует идеальных команд.\n• Может опираться на реальные сведения о версиях YO! OS и истории обновлений.", color = YoWhite, fontSize = 13.sp)
+                            Text("Обновления", color = YoGold, fontWeight = FontWeight.SemiBold)
+                            Text("• Исправлена проверка новых версий и сравнение versionCode.\n• История версий очищена от повторов одной и той же версии.\n• Добавлено это окно с описанием обновления — оно появится один раз после установки.", color = YoWhite, fontSize = 13.sp)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showWhatsNew = false
+                            activity.getSharedPreferences("yo_launcher", Context.MODE_PRIVATE)
+                                .edit().putInt("whats_new_seen_version", installedVersionCode).apply()
+                        }) { Text("Понятно", color = Color(0xFF9B83D5)) }
+                    }
+                )
             }
         }
         }
@@ -2404,7 +2444,18 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
+    var releaseContext by remember { mutableStateOf("Сведения об истории версий YO! OS пока загружаются.") }
     var ttsReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        releaseContext = runCatching {
+            val releases = withContext(Dispatchers.IO) { UpdateRepository.fetchReleases() }
+            UpdateRepository.releaseContext(
+                releases,
+                UpdateRepository.currentVersionName(activity),
+                UpdateRepository.currentVersionCode(activity)
+            )
+        }.getOrElse { "Не удалось получить историю версий YO! OS: ${it.message ?: "ошибка сети"}. Не выдумывай сведения об обновлениях." }
+    }
     val tts = remember(activity) {
         TextToSpeech(activity) { status -> ttsReady = status == TextToSpeech.SUCCESS }
     }
@@ -2462,7 +2513,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 if (local != null) local
                 else if (apiKey.isBlank() || model.isBlank()) "Настрой подключение к ИИ через шестерёнку. Локальные команды работают без API-ключа."
                 else withContext(Dispatchers.IO) {
-                    YoAiRepository.sendMessage(endpoint, model, apiKey, history, systemPrompt, memory)
+                    YoAiRepository.sendMessage(endpoint, model, apiKey, history, systemPrompt + "\n\n" + releaseContext, memory)
                 }
             } catch (e: Exception) {
                 "Ошибка подключения: ${e.message ?: "неизвестная ошибка"}. Проверь адрес API, модель, ключ и интернет."
