@@ -2560,12 +2560,35 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     LaunchedEffect(ttsReady) {
         if (ttsReady) runCatching { tts.language = Locale("ru", "RU") }
     }
+    var chats by remember { mutableStateOf(YoAiChatRepository.load(activity)) }
+    var activeChatId by remember { mutableStateOf(YoAiChatRepository.activeId(activity)) }
+    var showChats by remember { mutableStateOf(false) }
     var messages by remember {
         mutableStateOf(
-            YoAiRepository.loadMessages(activity).ifEmpty {
-                listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение."))
-            }
+            chats.firstOrNull { it.id == activeChatId }?.messages
+                ?: chats.firstOrNull()?.messages
+                ?: YoAiRepository.loadMessages(activity).ifEmpty {
+                    listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение."))
+                }
         )
+    }
+    LaunchedEffect(Unit) {
+        if (chats.isEmpty()) {
+            val legacy = YoAiRepository.loadMessages(activity)
+            val initial = YoAiChatRepository.create(activity).copy(
+                title = legacy.firstOrNull { it.role == "user" }?.content?.take(42) ?: "Основной диалог",
+                messages = legacy.ifEmpty { listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение.")) }
+            )
+            YoAiChatRepository.save(activity, initial)
+            chats = YoAiChatRepository.load(activity)
+            activeChatId = initial.id
+            messages = initial.messages
+        } else {
+            val current = chats.firstOrNull { it.id == activeChatId } ?: chats.first()
+            activeChatId = current.id
+            messages = current.messages
+            YoAiChatRepository.activate(activity, current.id)
+        }
     }
     val scope = rememberCoroutineScope()
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -2580,6 +2603,13 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     }
     fun persist(next: List<YoAiMessage>) {
         messages = next
+        val existing = chats.firstOrNull { it.id == activeChatId }
+        val firstUser = next.firstOrNull { it.role == "user" }?.content
+        val title = if (existing?.title == "Новый диалог" || existing == null) firstUser?.take(42) ?: "Новый диалог" else existing.title
+        val updated = YoAiChat(activeChatId.ifBlank { java.util.UUID.randomUUID().toString() }, title, System.currentTimeMillis(), next)
+        activeChatId = updated.id
+        YoAiChatRepository.save(activity, updated)
+        chats = YoAiChatRepository.load(activity)
         YoAiRepository.saveMessages(activity, next)
     }
     fun send() {
@@ -2683,8 +2713,14 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 prefs.edit().putBoolean("voice_auto", autoVoice).apply()
             }) { Icon(if (autoVoice) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Автоозвучивание", tint = if (autoVoice) accent else YoMuted) }
             IconButton(onClick = {
-                persist(listOf(YoAiMessage("assistant", "Новый диалог. Чем помочь?")))
+                val created = YoAiChatRepository.create(activity)
+                chats = YoAiChatRepository.load(activity)
+                activeChatId = created.id
+                messages = created.messages
             }) { Icon(Icons.Default.AddComment, "Новый диалог", tint = accent) }
+            IconButton(onClick = { chats = YoAiChatRepository.load(activity); showChats = true }) {
+                Icon(Icons.Default.Forum, "История диалогов", tint = accent)
+            }
             IconButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }) {
                 Icon(Icons.Default.AccountCircle, "Профили ИИ", tint = accent)
             }
@@ -2737,6 +2773,44 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         }
         Text(if (autoVoice) "Голосовой ввод доступен · ответы озвучиваются автоматически" else "Голосовой ввод доступен · нажми «Озвучить» для ответа", color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
     }
+    if (showChats) AlertDialog(
+        onDismissRequest = { showChats = false },
+        title = { Text("История диалогов") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                chats.forEach { chat ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                activeChatId = chat.id
+                                messages = chat.messages
+                                YoAiChatRepository.activate(activity, chat.id)
+                                showChats = false
+                            }
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(if (chat.id == activeChatId) "✓ " + chat.title else chat.title, color = YoWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(chat.messages.count { it.role == "user" }.toString() + " сообщений", color = YoMuted, fontSize = 10.sp)
+                            }
+                        }
+                        IconButton(onClick = {
+                            YoAiChatRepository.delete(activity, chat.id)
+                            chats = YoAiChatRepository.load(activity)
+                            if (chat.id == activeChatId) {
+                                val next = chats.firstOrNull() ?: YoAiChatRepository.create(activity)
+                                chats = YoAiChatRepository.load(activity)
+                                activeChatId = next.id
+                                messages = next.messages
+                            }
+                        }) { Icon(Icons.Default.DeleteOutline, "Удалить диалог", tint = YoMuted) }
+                    }
+                }
+                if (chats.isEmpty()) Text("История пока пуста.", color = YoMuted)
+            }
+        },
+        confirmButton = { TextButton(onClick = { showChats = false }) { Text("Готово", color = accent) } }
+    )
     if (showConfig) AlertDialog(
         onDismissRequest = { showConfig = false },
         title = { Text("Настройки YO! AI") },
