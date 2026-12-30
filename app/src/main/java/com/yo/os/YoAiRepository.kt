@@ -41,7 +41,7 @@ object YoAiRepository {
   }
   val body=JSONObject().put("model",model).put("messages",msgs).put("temperature",0.7).toString()
   val c=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Authorization","Bearer $apiKey");setRequestProperty("Content-Type","application/json; charset=utf-8");setRequestProperty("Accept","application/json")}
-  try{
+  return try{
    c.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}
    val status=c.responseCode;val stream=if(status in 200..299)c.inputStream else c.errorStream
    val raw=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
