@@ -37,13 +37,14 @@ class CategoryManager(context: Context) {
 
     fun load(apps: List<Launchable>): List<Category> {
         val raw = prefs.getString("categories_json", null)
-        val categories = if (raw.isNullOrBlank()) {
-            defaultCategories()
+        val parsed = if (raw.isNullOrBlank()) {
+            null
         } else {
-            parse(raw)
+            runCatching { parse(raw) }.getOrNull()
         }
-        if (raw.isNullOrBlank()) {
-            save(categories)
+        val categories = parsed ?: defaultCategories()
+        if (parsed == null) {
+            // Recover from a damaged or unsupported local category payload instead of crashing the launcher.
             return categorizeApps(categories, apps)
         }
         return categories
@@ -136,24 +137,27 @@ class CategoryManager(context: Context) {
         }
 
     private fun parseArray(array: JSONArray): List<Category> =
-        (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.optString("id").trim()
+            val name = item.optString("name").trim()
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
             val packages = item.optJSONArray("appPackages") ?: JSONArray()
-            val packageSet = (0 until packages.length()).map { packages.getString(it) }.toSet()
+            val packageSet = (0 until packages.length()).mapNotNull { packages.optString(it).takeIf(String::isNotBlank) }.toSet()
             Category(
-                id = item.getString("id"),
-                name = item.getString("name"),
+                id = id,
+                name = name.take(60),
                 color = item.optInt("color"),
-                parentId = item.optString("parentId").ifBlank { null },
-                order = item.optInt("order"),
+                parentId = item.optString("parentId").trim().takeIf { it.isNotBlank() && it != id },
+                order = item.optInt("order").coerceAtLeast(0),
                 hidden = item.optBoolean("hidden"),
                 pinned = item.optBoolean("pinned"),
                 size = item.optInt("size", 1).coerceIn(1, 3),
-                page = item.optInt("page", 0).coerceAtLeast(0),
-                iconKey = item.optString("iconKey", "folder"),
+                page = item.optInt("page", 0).coerceIn(0, 11),
+                iconKey = item.optString("iconKey", "folder").take(40),
                 appPackages = packageSet
             )
-        }.sortedWith(compareBy<Category> { it.page }.thenBy { it.order })
+        }.distinctBy { it.id }.sortedWith(compareBy<Category> { it.page }.thenBy { it.order })
 }
 
 private fun String.matchesBank() =
