@@ -57,6 +57,20 @@ object YoAiChatRepository {
         return chat
     }
 
+    fun rename(context: Context, id: String, title: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = load(context)
+        val target = all.firstOrNull { it.id == id } ?: return
+        val renamed = target.copy(title = title.trim().ifBlank { "Новый диалог" }, updatedAt = System.currentTimeMillis())
+        val array = JSONArray()
+        (all.filterNot { it.id == id } + renamed).sortedByDescending { it.updatedAt }.forEach { chat ->
+            val messages = JSONArray()
+            chat.messages.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
+            array.put(JSONObject().put("id", chat.id).put("title", chat.title).put("updatedAt", chat.updatedAt).put("messages", messages))
+        }
+        prefs.edit().putString(DATA, array.toString()).apply()
+    }
+
     fun delete(context: Context, id: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val remaining = load(context).filterNot { it.id == id }
