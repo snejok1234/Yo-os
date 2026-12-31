@@ -2991,7 +2991,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                     }
                 }
             }
-            }
             Column(Modifier.fillMaxSize().padding(if (wideLayout) 24.dp else 10.dp).clip(RoundedCornerShape(22.dp)).background(YoPanel).border(1.dp, YoBorder, RoundedCornerShape(22.dp)).padding(if (wideLayout) 22.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("YO! AI", color = YoWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("НАСТРОЙКИ ПОМОЩНИКА", color = YoMuted, fontSize = 9.sp, letterSpacing = 1.sp) }
