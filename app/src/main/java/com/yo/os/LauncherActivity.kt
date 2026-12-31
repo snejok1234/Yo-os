@@ -2755,11 +2755,23 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                     Column(Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(14.dp)).background(if (message.role == "user") accent.copy(alpha = .18f) else YoPanel).border(1.dp, if (message.role == "user") accent.copy(alpha = .4f) else YoBorder, RoundedCornerShape(14.dp)).padding(12.dp)) {
                         Text(if (message.role == "user") "ТЫ" else "YO! AI", color = if (message.role == "user") accent else YoGold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         Text(message.content, color = YoWhite, fontSize = 13.sp, lineHeight = 19.sp)
-                        if (message.role == "assistant") {
-                            TextButton(onClick = { speak(message.content) }, contentPadding = PaddingValues(0.dp)) {
-                                Icon(Icons.Default.VolumeUp, null, tint = accent, modifier = Modifier.size(15.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("YO! AI", message.content))
+                                Toast.makeText(activity, "Сообщение скопировано", Toast.LENGTH_SHORT).show()
+                            }, contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.ContentCopy, null, tint = accent, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Озвучить", color = accent, fontSize = 10.sp)
+                                Text("Копировать", color = accent, fontSize = 10.sp)
+                            }
+                            if (message.role == "assistant") {
+                                Spacer(Modifier.width(10.dp))
+                                TextButton(onClick = { speak(message.content) }, contentPadding = PaddingValues(0.dp)) {
+                                    Icon(Icons.Default.VolumeUp, null, tint = accent, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Озвучить", color = accent, fontSize = 10.sp)
+                                }
                             }
                         }
                     }
