@@ -3041,7 +3041,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 }
             }
         }
-    )
+    }
     if (showProfiles) AlertDialog(
         onDismissRequest = { showProfiles = false },
         title = { Text("Профили YO! AI") },
