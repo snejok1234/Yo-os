@@ -130,9 +130,10 @@ object YoAiRepository {
         apiKey: String,
         model: String,
         messages: JSONArray,
-        useTools: Boolean
+        useTools: Boolean,
+        temperature: Double = 0.7
     ): JSONObject {
-        val payload = JSONObject().put("model", model).put("messages", messages).put("temperature", 0.7)
+        val payload = JSONObject().put("model", model).put("messages", messages).put("temperature", temperature.coerceIn(0.0, 2.0))
         if (useTools) payload.put("tools", tools()).put("tool_choice", "auto")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
@@ -166,6 +167,7 @@ object YoAiRepository {
         history: List<YoAiMessage>,
         customSystemPrompt: String = "",
         memory: String = "",
+        temperature: Double = 0.7,
         executeTool: suspend (String, JSONObject) -> String
     ): String {
         val url = apiUrl(endpoint)
@@ -177,7 +179,7 @@ object YoAiRepository {
                 .forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
         }
         repeat(5) {
-            val response = withContext(Dispatchers.IO) { post(url, apiKey, model, messages, true) }
+            val response = withContext(Dispatchers.IO) { post(url, apiKey, model, messages, true, temperature) }
             val calls = response.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) {
                 return response.optString("content").ifBlank { "Модель вернула пустой ответ." }
