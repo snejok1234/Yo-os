@@ -2548,7 +2548,9 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var temperatureDraft by remember { mutableFloatStateOf(aiTemperature) }
     var customInstructionsDraft by remember { mutableStateOf(aiCustomInstructions) }
     var nicknameDraft by remember { mutableStateOf(aiNickname) }
-    var settingsTab by remember { mutableStateOf("Персонализация") }
+    var settingsTab by remember { mutableStateOf("Поведение") }
+    var connectionTestResult by remember { mutableStateOf<String?>(null) }
+    var testingConnection by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
@@ -2748,7 +2750,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             IconButton(onClick = {
                 endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
                 promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName
-                toneDraft = aiTone; verbosityDraft = aiVerbosity; customInstructionsDraft = aiCustomInstructions; nicknameDraft = aiNickname
+                toneDraft = aiTone; verbosityDraft = aiVerbosity; temperatureDraft = aiTemperature; customInstructionsDraft = aiCustomInstructions; nicknameDraft = aiNickname
                 settingsTab = "Поведение"
                 showConfig = true
             }) { Icon(Icons.Default.Settings, "Настройки YO! AI", tint = accent) }
@@ -2916,6 +2918,32 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                             OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Идентификатор модели") }, singleLine = true)
                             OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                             Text("Используй HTTPS и точный идентификатор модели своего провайдера.", color = YoMuted, fontSize = 11.sp)
+                            OutlinedButton(
+                                onClick = {
+                                    if (endpointDraft.isBlank() || modelDraft.isBlank() || keyDraft.isBlank()) {
+                                        connectionTestResult = "Заполни адрес API, модель и ключ."
+                                    } else {
+                                        testingConnection = true
+                                        connectionTestResult = "Проверяю подключение…"
+                                        scope.launch {
+                                            val result = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    YoAiRepository.sendMessage(endpointDraft, modelDraft, keyDraft,
+                                                        listOf(YoAiMessage("user", "Ответь одним словом: подключение работает.")))
+                                                }
+                                            }
+                                            connectionTestResult = result.fold(
+                                                { "Подключение работает: " + it.take(100) },
+                                                { "Ошибка: " + (it.message ?: "не удалось подключиться") }
+                                            )
+                                            testingConnection = false
+                                        }
+                                    }
+                                },
+                                enabled = !testingConnection,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (testingConnection) "Проверка…" else "Проверить подключение") }
+                            connectionTestResult?.let { Text(it, color = if (it.startsWith("Подключение работает")) Color(0xFF78D6A4) else YoMuted, fontSize = 11.sp) }
                         }
                         "Поведение" -> {
                             Text("Как отвечает YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
