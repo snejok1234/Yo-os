@@ -113,6 +113,18 @@ object YoAiRepository {
         .put("type", "function")
         .put("function", JSONObject().put("name", name).put("description", description).put("parameters", parameters))
 
+    private fun apiUrl(endpoint: String): String {
+        val normalized = endpoint.trim().trimEnd('/')
+        val uri = java.net.URI(normalized)
+        require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+            "Адрес API должен быть корректным HTTPS-адресом"
+        }
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
+            "В адресе API не должно быть логина, пароля, параметров или фрагмента"
+        }
+        return if (normalized.endsWith("/chat/completions")) normalized else "$normalized/chat/completions"
+    }
+
     private fun post(
         url: String,
         apiKey: String,
@@ -123,7 +135,8 @@ object YoAiRepository {
         val payload = JSONObject().put("model", model).put("messages", messages).put("temperature", 0.7)
         if (useTools) payload.put("tools", tools()).put("tool_choice", "auto")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000; doOutput = true
+            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+            useCaches = false
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
@@ -135,9 +148,12 @@ object YoAiRepository {
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
-                error(detail?.takeIf { it.isNotBlank() } ?: "HTTP $status")
+                error((detail?.takeIf { it.isNotBlank() } ?: "HTTP $status").take(600))
             }
-            JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            val body = runCatching { JSONObject(raw) }
+                .getOrElse { error("API вернул некорректный JSON-ответ") }
+            body.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                ?: error("API вернул ответ без сообщения. Проверь совместимость endpoint и модели.")
         } finally {
             connection.disconnect()
         }
@@ -152,11 +168,9 @@ object YoAiRepository {
         memory: String = "",
         executeTool: suspend (String, JSONObject) -> String
     ): String {
-        require(endpoint.startsWith("https://")) { "Адрес API должен начинаться с https://" }
+        val url = apiUrl(endpoint)
         require(model.isNotBlank()) { "Укажи модель" }
         require(apiKey.isNotBlank()) { "Укажи API-ключ" }
-        val base = endpoint.trim().trimEnd('/')
-        val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt(customSystemPrompt, memory)))
             history.takeLast(30).filter { it.role == "user" || it.role == "assistant" }
@@ -193,11 +207,9 @@ object YoAiRepository {
         customSystemPrompt: String = "",
         memory: String = ""
     ): String {
-        require(endpoint.startsWith("https://")) { "Адрес API должен начинаться с https://" }
+        val url = apiUrl(endpoint)
         require(model.isNotBlank()) { "Укажи модель" }
         require(apiKey.isNotBlank()) { "Укажи API-ключ" }
-        val base = endpoint.trim().trimEnd('/')
-        val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt(customSystemPrompt, memory)))
             history.takeLast(30).filter { it.role == "user" || it.role == "assistant" }
