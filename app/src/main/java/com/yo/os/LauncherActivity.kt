@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Dispatchers
@@ -2531,6 +2533,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var memory by remember { mutableStateOf(YoAiRepository.getMemory(activity)) }
     var aiTone by remember { mutableStateOf(prefs.getString("ai_tone", "Естественный") ?: "Естественный") }
     var aiVerbosity by remember { mutableStateOf(prefs.getString("ai_verbosity", "Сбалансированно") ?: "Сбалансированно") }
+    var aiTemperature by remember { mutableFloatStateOf(prefs.getFloat("ai_temperature", 0.7f).coerceIn(0f, 2f)) }
     var aiCustomInstructions by remember { mutableStateOf(prefs.getString("ai_custom_instructions", "") ?: "") }
     var aiNickname by remember { mutableStateOf(prefs.getString("ai_nickname", "") ?: "") }
     var showConfig by remember { mutableStateOf(apiKey.isBlank() || model.isBlank()) }
@@ -2542,6 +2545,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var memoryDraft by remember { mutableStateOf(memory) }
     var toneDraft by remember { mutableStateOf(aiTone) }
     var verbosityDraft by remember { mutableStateOf(aiVerbosity) }
+    var temperatureDraft by remember { mutableFloatStateOf(aiTemperature) }
     var customInstructionsDraft by remember { mutableStateOf(aiCustomInstructions) }
     var nicknameDraft by remember { mutableStateOf(aiNickname) }
     var settingsTab by remember { mutableStateOf("Персонализация") }
@@ -2678,7 +2682,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                         systemPrompt + "\n\nСтиль общения: " + aiTone + ". Подробность ответов: " + aiVerbosity +
                             (if (aiNickname.isBlank()) "" else ". Обращение к пользователю: " + aiNickname) +
                             (if (aiCustomInstructions.isBlank()) "" else ". Дополнительные предпочтения: " + aiCustomInstructions) +
-                            "\n\n" + releaseContext, memory
+                            "\n\n" + releaseContext, memory, aiTemperature.toDouble()
                     ) { toolName, arguments ->
                         when (toolName) {
                             "open_app" -> {
@@ -2745,7 +2749,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
                 promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName
                 toneDraft = aiTone; verbosityDraft = aiVerbosity; customInstructionsDraft = aiCustomInstructions; nicknameDraft = aiNickname
-                settingsTab = "Персонализация"
+                settingsTab = "Поведение"
                 showConfig = true
             }) { Icon(Icons.Default.Settings, "Настройки YO! AI", tint = accent) }
         }
@@ -2891,93 +2895,123 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         },
         dismissButton = { TextButton(onClick = { pendingDeleteChatId = null }) { Text("Отмена", color = accent) } }
     )
-    if (showConfig) AlertDialog(
+    if (showConfig) Dialog(
         onDismissRequest = { showConfig = false },
-        title = { Text("Настройки YO! AI") },
-        text = {
-            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Управляй тем, как YO! AI выглядит в общении и как работает.", color = YoMuted, fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("Персонализация", "Профиль", "Память", "Голос").forEach { tab ->
-                        FilterChip(selected = settingsTab == tab, onClick = { settingsTab = tab }, label = { Text(tab, fontSize = 10.sp) })
-                    }
-                }
-                if (settingsTab == "Профиль") {
-                Text("Профиль подключения", color = accent, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }) {
-                    Icon(Icons.Default.AccountCircle, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Управление профилями (${profiles.size})")
-                }
-                OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it }, label = { Text("Название профиля") }, singleLine = true)
-                Text("Совместимый Chat Completions API. Каждый профиль хранит свой адрес, модель и зашифрованный ключ.", color = YoMuted, fontSize = 11.sp)
-                OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, label = { Text("Адрес API") }, singleLine = true)
-                OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, label = { Text("Модель") }, singleLine = true)
-                OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                } else if (settingsTab == "Персонализация") {
-                    Text("Персонализация", color = accent, fontWeight = FontWeight.SemiBold)
-                    Text("Настрой характер, стиль и степень подробности ответов.", color = YoMuted, fontSize = 11.sp)
-                    OutlinedTextField(value = nicknameDraft, onValueChange = { nicknameDraft = it }, label = { Text("Как к тебе обращаться") }, singleLine = true)
-                    Text("Стиль общения", color = YoMuted, fontSize = 11.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("Естественный", "Дружелюбный", "Деловой").forEach { option ->
-                            FilterChip(selected = toneDraft == option, onClick = { toneDraft = option }, label = { Text(option, fontSize = 10.sp) })
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(YoInk).padding(if (maxWidth >= 720.dp) 24.dp else 10.dp)) {
+            val wideLayout = maxWidth >= 720.dp
+            val tabs = listOf("Подключение", "Поведение", "Память", "Голос", "Платформы")
+            val settingsContent: @Composable () -> Unit = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (settingsTab) {
+                        "Подключение" -> {
+                            Text("Профиль подключения", color = accent, fontWeight = FontWeight.SemiBold)
+                            Text("Совместимый Chat Completions API. Ключ хранится в зашифрованном профиле Android.", color = YoMuted, fontSize = 12.sp)
+                            OutlinedButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.AccountCircle, null); Spacer(Modifier.width(8.dp)); Text("Управление профилями · ${profiles.size}")
+                            }
+                            OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название профиля") }, singleLine = true)
+                            OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Адрес API") }, singleLine = true, placeholder = { Text("https://api.openai.com/v1") })
+                            OutlinedTextField(value = modelDraft, onValueChange = { modelDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Идентификатор модели") }, singleLine = true)
+                            OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                            Text("Используй HTTPS и точный идентификатор модели своего провайдера.", color = YoMuted, fontSize = 11.sp)
+                        }
+                        "Поведение" -> {
+                            Text("Как отвечает YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(value = nicknameDraft, onValueChange = { nicknameDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Как к тебе обращаться") }, singleLine = true)
+                            Text("Стиль общения", color = YoMuted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Естественный", "Дружелюбный", "Деловой").forEach { option -> FilterChip(selected = toneDraft == option, onClick = { toneDraft = option }, label = { Text(option, fontSize = 11.sp) }) }
+                            }
+                            Text("Подробность ответов", color = YoMuted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Кратко", "Сбалансированно", "Подробно").forEach { option -> FilterChip(selected = verbosityDraft == option, onClick = { verbosityDraft = option }, label = { Text(option, fontSize = 11.sp) }) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text("Креативность модели", color = YoWhite, fontWeight = FontWeight.Medium); Text("Temperature · вариативность ответов", color = YoMuted, fontSize = 10.sp) }
+                                Text(String.format(Locale.US, "%.1f", temperatureDraft), color = accent, fontWeight = FontWeight.Bold)
+                            }
+                            Slider(value = temperatureDraft, onValueChange = { temperatureDraft = it }, valueRange = 0f..2f, steps = 19)
+                            OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Дополнительные инструкции") }, minLines = 3, maxLines = 6)
+                            OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Системная инструкция") }, minLines = 4, maxLines = 8)
+                        }
+                        "Память" -> {
+                            Text("Долговременная память", color = accent, fontWeight = FontWeight.SemiBold)
+                            Text("Добавляй устойчивые факты и предпочтения для новых диалогов. Не сохраняй здесь пароли и секретные ключи.", color = YoMuted, fontSize = 12.sp)
+                            OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Память YO! AI") }, minLines = 7, maxLines = 14)
+                        }
+                        "Голос" -> {
+                            Text("Голос и речь", color = accent, fontWeight = FontWeight.SemiBold)
+                            Text("Голосовой ввод зависит от сервиса распознавания речи на устройстве. Озвучивание использует системный синтез речи Android.", color = YoMuted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YoInk).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text("Автоматически озвучивать ответы", color = YoWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium); Text("Произносить ответ после получения.", color = YoMuted, fontSize = 11.sp) }
+                                Switch(checked = autoVoice, onCheckedChange = { autoVoice = it; prefs.edit().putBoolean("voice_auto", it).apply() })
+                            }
+                            Text("Для ручного чтения используй кнопку «Озвучить» под сообщением.", color = YoMuted, fontSize = 11.sp)
+                        }
+                        else -> {
+                            Text("YO! AI на разных устройствах", color = accent, fontWeight = FontWeight.SemiBold)
+                            Text("YO! OS остаётся нативным Android-лаунчером. Для других систем подготовлена отдельная адаптивная веб-версия, которую можно открыть в браузере и установить как PWA.", color = YoWhite, fontSize = 13.sp, lineHeight = 19.sp)
+                            listOf("Android" to "Нативное приложение и веб-версия в браузере.", "iPhone и iPad" to "Веб-версия через Safari; можно добавить на экран «Домой».", "Windows и macOS" to "Веб-версия в современном браузере; установка зависит от браузера.", "Linux и другие системы" to "Веб-версия в браузере с поддержкой современных стандартов.").forEach { (name, detail) ->
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YoInk).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(name, color = YoWhite, fontWeight = FontWeight.SemiBold); Text(detail, color = YoMuted, fontSize = 11.sp, lineHeight = 16.sp) }
+                            }
+                            Text("Профиль и история веб-версии хранятся локально в браузере и не синхронизируются между устройствами. Нужен интернет и API-провайдер, разрешающий запросы из браузера (CORS).", color = YoMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                            Text("Запуск установленных Android-приложений, системные виджеты и доступ к уведомлениям доступны только в Android-приложении.", color = YoMuted, fontSize = 11.sp, lineHeight = 16.sp)
                         }
                     }
-                    Text("Подробность ответов", color = YoMuted, fontSize = 11.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("Кратко", "Сбалансированно", "Подробно").forEach { option ->
-                            FilterChip(selected = verbosityDraft == option, onClick = { verbosityDraft = option }, label = { Text(option, fontSize = 10.sp) })
-                        }
-                    }
-                    OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, label = { Text("Дополнительные инструкции") }, minLines = 3, maxLines = 6)
-                    OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
-                } else if (settingsTab == "Память") {
-                    Text("Память YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
-                    Text("Сохраняй устойчивые факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 11.sp)
-                    OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, label = { Text("Долговременная память") }, minLines = 5, maxLines = 10)
-                } else {
-                    Text("Голос и речь", color = accent, fontWeight = FontWeight.SemiBold)
-                    Text("Управление озвучиванием ответов и голосовым вводом.", color = YoMuted, fontSize = 11.sp)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Автоматически озвучивать ответы", color = YoWhite, fontSize = 13.sp)
-                            Text("Каждый ответ будет произноситься после получения.", color = YoMuted, fontSize = 10.sp)
-                        }
-                        Switch(checked = autoVoice, onCheckedChange = {
-                            autoVoice = it
-                            prefs.edit().putBoolean("voice_auto", it).apply()
-                        })
-                    }
-                    Text("Голосовой ввод запускается кнопкой микрофона рядом с полем сообщения. Доступность распознавания зависит от сервисов речи на устройстве.", color = YoMuted, fontSize = 10.sp)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                endpoint = endpointDraft.trim().ifBlank { "https://api.openai.com/v1" }
-                model = modelDraft.trim()
-                apiKey = keyDraft.trim()
-                profileName = profileNameDraft.trim().ifBlank { "Основной" }
-                if (activeProfileId.isBlank()) activeProfileId = java.util.UUID.randomUUID().toString()
-                YoAiProfileRepository.save(activity, YoAiProfile(activeProfileId, profileName, endpoint, model, apiKey))
-                profiles = YoAiProfileRepository.load(activity)
-                systemPrompt = promptDraft.trim()
-                memory = memoryDraft.trim()
-                aiTone = toneDraft
-                aiVerbosity = verbosityDraft
-                aiCustomInstructions = customInstructionsDraft.trim()
-                aiNickname = nicknameDraft.trim()
-                prefs.edit().putString("endpoint", endpoint).putString("model", model)
-                    .putString("ai_tone", aiTone).putString("ai_verbosity", aiVerbosity)
-                    .putString("ai_custom_instructions", aiCustomInstructions).putString("ai_nickname", aiNickname).apply()
-                YoAiRepository.saveApiKey(activity, apiKey)
-                YoAiRepository.saveSystemPrompt(activity, systemPrompt)
-                YoAiRepository.saveMemory(activity, memory)
-                showConfig = false
-            }) { Text("Сохранить", color = accent) }
-        },
-        dismissButton = { TextButton(onClick = { showConfig = false }) { Text("Закрыть") } }
+            Column(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(YoPanel).border(1.dp, YoBorder, RoundedCornerShape(22.dp)).padding(if (wideLayout) 22.dp else 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("YO! AI", color = YoWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("НАСТРОЙКИ ПОМОЩНИКА", color = YoMuted, fontSize = 9.sp, letterSpacing = 1.sp) }
+                    IconButton(onClick = { showConfig = false }) { Icon(Icons.Default.Close, "Закрыть", tint = YoMuted) }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (wideLayout) {
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(Modifier.width(176.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            tabs.forEach { tab ->
+                                val selected = settingsTab == tab
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(if (selected) accent.copy(alpha = .16f) else Color.Transparent).clickable { settingsTab = tab }.padding(horizontal = 10.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (selected) accent else YoMuted)); Spacer(Modifier.width(9.dp))
+                                    Text(tab, color = if (selected) accent else YoWhite, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { settingsContent() }
+                    }
+                } else {
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tabs.forEach { tab -> FilterChip(selected = settingsTab == tab, onClick = { settingsTab = tab }, label = { Text(tab, fontSize = 11.sp) }) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Box(Modifier.weight(1f).fillMaxWidth()) { settingsContent() }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showConfig = false }) { Text("Отмена", color = YoMuted) }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = {
+                        endpoint = endpointDraft.trim().ifBlank { "https://api.openai.com/v1" }
+                        model = modelDraft.trim(); apiKey = keyDraft.trim()
+                        profileName = profileNameDraft.trim().ifBlank { "Основной" }
+                        if (activeProfileId.isBlank()) activeProfileId = java.util.UUID.randomUUID().toString()
+                        YoAiProfileRepository.save(activity, YoAiProfile(activeProfileId, profileName, endpoint, model, apiKey))
+                        profiles = YoAiProfileRepository.load(activity)
+                        systemPrompt = promptDraft.trim(); memory = memoryDraft.trim()
+                        aiTone = toneDraft; aiVerbosity = verbosityDraft
+                        aiTemperature = temperatureDraft.coerceIn(0f, 2f)
+                        aiCustomInstructions = customInstructionsDraft.trim(); aiNickname = nicknameDraft.trim()
+                        prefs.edit().putString("endpoint", endpoint).putString("model", model).putString("ai_tone", aiTone).putString("ai_verbosity", aiVerbosity).putFloat("ai_temperature", aiTemperature).putString("ai_custom_instructions", aiCustomInstructions).putString("ai_nickname", aiNickname).apply()
+                        YoAiRepository.saveApiKey(activity, apiKey); YoAiRepository.saveSystemPrompt(activity, systemPrompt); YoAiRepository.saveMemory(activity, memory)
+                        showConfig = false
+                    }) { Text("Сохранить") }
+                }
+            }
+        }
     )
     if (showProfiles) AlertDialog(
         onDismissRequest = { showProfiles = false },
