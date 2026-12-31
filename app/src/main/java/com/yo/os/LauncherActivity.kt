@@ -29,6 +29,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -2901,7 +2902,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         onDismissRequest = { showConfig = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(YoInk).padding(if (maxWidth >= 720.dp) 24.dp else 10.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(YoInk)) {
             val wideLayout = maxWidth >= 720.dp
             val tabs = listOf("Подключение", "Поведение", "Память", "Голос", "Платформы")
             val settingsContent: @Composable () -> Unit = {
@@ -2990,7 +2991,8 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                     }
                 }
             }
-            Column(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(YoPanel).border(1.dp, YoBorder, RoundedCornerShape(22.dp)).padding(if (wideLayout) 22.dp else 14.dp)) {
+            }
+            Column(Modifier.fillMaxSize().padding(if (wideLayout) 24.dp else 10.dp).clip(RoundedCornerShape(22.dp)).background(YoPanel).border(1.dp, YoBorder, RoundedCornerShape(22.dp)).padding(if (wideLayout) 22.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("YO! AI", color = YoWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("НАСТРОЙКИ ПОМОЩНИКА", color = YoMuted, fontSize = 9.sp, letterSpacing = 1.sp) }
                     IconButton(onClick = { showConfig = false }) { Icon(Icons.Default.Close, "Закрыть", tint = YoMuted) }
