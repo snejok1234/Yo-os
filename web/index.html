@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090a10">
+  <meta name="description" content="YO! AI — кроссплатформенный помощник YO! OS.">
+  <title>YO! AI · YO! OS</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="./" aria-label="YO! AI">
+        <span class="brand-mark">YO!</span><span><strong>YO! OS</strong><small>AI WORKSPACE</small></span>
+      </a>
+      <button class="new-chat" id="new-chat" type="button"><span>＋</span> Новый диалог</button>
+      <div class="side-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+      <div class="sidebar-note">Лёгкая веб-версия YO! AI. История и настройки сохраняются в этом браузере.</div>
+      <div class="sidebar-bottom">
+        <button class="side-action" id="open-settings" type="button"><span>⚙</span> Настройки ИИ</button>
+        <span class="version-label">YO! AI WEB · 1.0</span>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">PERSONAL AI</div><h1>YO! AI</h1></div>
+        <div class="top-actions">
+          <span class="connection" id="connection-state"><i></i> Не настроен</span>
+          <button class="icon-button" id="mobile-settings" type="button" aria-label="Настройки">⚙</button>
+        </div>
+      </header>
+      <section class="conversation" id="conversation" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="welcome-orb">YO!</div>
+          <div class="eyebrow">ТВОЁ РАБОЧЕЕ ПРОСТРАНСТВО</div>
+          <h2>Чем займёмся?</h2>
+          <p>Настрой подключение к AI-провайдеру и начни диалог. YO! AI работает в браузере на телефоне и компьютере.</p>
+          <button class="primary-button" id="welcome-settings" type="button">Настроить подключение</button>
+        </div>
+        <div class="messages" id="messages"></div>
+      </section>
+      <footer class="composer-wrap">
+        <div class="composer">
+          <textarea id="prompt" rows="1" placeholder="Напиши сообщение…" aria-label="Сообщение"></textarea>
+          <button class="send-button" id="send" type="button" aria-label="Отправить">↑</button>
+        </div>
+        <div class="composer-hint">YO! AI может ошибаться. Проверяй важную информацию.</div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="settings-modal" hidden>
+    <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <header class="settings-header">
+        <div><div class="eyebrow">YO! OS · WORKSPACE</div><h2 id="settings-title">Настройки ИИ</h2></div>
+        <button class="icon-button" id="close-settings" type="button" aria-label="Закрыть">×</button>
+      </header>
+      <nav class="settings-tabs" aria-label="Разделы настроек">
+        <button class="tab active" data-tab="connection" type="button">Подключение</button>
+        <button class="tab" data-tab="behavior" type="button">Поведение</button>
+        <button class="tab" data-tab="privacy" type="button">Данные</button>
+      </nav>
+      <div class="settings-body">
+        <div class="tab-panel active" data-panel="connection">
+          <p class="section-copy">Подключение к провайдеру с совместимым Chat Completions API.</p>
+          <label>Адрес API<input id="endpoint" type="url" autocomplete="url" placeholder="https://api.openai.com/v1"></label>
+          <label>Модель<input id="model" type="text" autocomplete="off" placeholder="Идентификатор модели"></label>
+          <label>API-ключ<input id="api-key" type="password" autocomplete="off" placeholder="Ключ доступа"></label>
+          <p class="field-note">Ключ хранится только в локальном хранилище этого браузера. Не используй общий или чужой компьютер.</p>
+          <button class="secondary-button" id="test-connection" type="button">Проверить подключение</button>
+          <div class="test-result" id="test-result" role="status"></div>
+        </div>
+        <div class="tab-panel" data-panel="behavior" hidden>
+          <label>Как к тебе обращаться<input id="nickname" type="text" placeholder="Необязательно"></label>
+          <label>Стиль общения<select id="tone"><option>Естественный</option><option>Дружелюбный</option><option>Деловой</option></select></label>
+          <label>Подробность ответов<select id="verbosity"><option>Кратко</option><option selected>Сбалансированно</option><option>Подробно</option></select></label>
+          <label class="range-label"><span>Креативность модели</span><output id="temperature-value">0.7</output></label>
+          <input id="temperature" class="range" type="range" min="0" max="2" step="0.1" value="0.7">
+          <label>Системная инструкция<textarea id="system-prompt" rows="5" placeholder="Дополнительные правила для помощника…"></textarea></label>
+        </div>
+        <div class="tab-panel" data-panel="privacy" hidden>
+          <div class="info-card"><strong>Локальное хранение</strong><p>Профиль подключения и история диалогов хранятся в localStorage этого браузера. Они не синхронизируются с Android-приложением или другими устройствами.</p></div>
+          <div class="info-card"><strong>Передача данных</strong><p>Текст диалога отправляется выбранному AI-провайдеру. YO! OS не предоставляет собственный прокси-сервер и не получает API-ключ.</p></div>
+          <div class="info-card"><strong>Совместимость</strong><p>Запросы из браузера требуют HTTPS и поддержки CORS со стороны API-провайдера. Если провайдер блокирует CORS, веб-версия не сможет подключиться напрямую.</p></div>
+          <button class="danger-button" id="clear-data" type="button">Удалить настройки и историю</button>
+        </div>
+      </div>
+      <footer class="settings-footer">
+        <button class="text-button" id="cancel-settings" type="button">Отмена</button>
+        <button class="primary-button" id="save-settings" type="button">Сохранить</button>
+      </footer>
+    </section>
+  </div>
+  <script src="./app.js" defer></script>
+</body>
+</html>
