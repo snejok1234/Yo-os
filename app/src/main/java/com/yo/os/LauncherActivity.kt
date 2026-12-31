@@ -2573,6 +2573,9 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var activeChatId by remember { mutableStateOf(YoAiChatRepository.activeId(activity)) }
     var showChats by remember { mutableStateOf(false) }
     var pendingDeleteChatId by remember { mutableStateOf<String?>(null) }
+    var pendingRenameChatId by remember { mutableStateOf<String?>(null) }
+    var renameChatDraft by remember { mutableStateOf("") }
+    var chatSearch by remember { mutableStateOf("") }
     var messages by remember {
         mutableStateOf(
             chats.firstOrNull { it.id == activeChatId }?.messages
@@ -2722,27 +2725,29 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 Text(if (apiKey.isNotBlank() && model.isNotBlank()) "ИИ-ПОМОЩНИК ПОДКЛЮЧЁН" else "ЛОКАЛЬНЫЕ КОМАНДЫ · НАСТРОЙ API", color = YoMuted, fontSize = 8.sp)
             }
             IconButton(onClick = {
-                autoVoice = !autoVoice
-                prefs.edit().putBoolean("voice_auto", autoVoice).apply()
-            }) { Icon(if (autoVoice) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Автоозвучивание", tint = if (autoVoice) accent else YoMuted) }
-            IconButton(onClick = {
                 val created = YoAiChatRepository.create(activity)
                 chats = YoAiChatRepository.load(activity)
                 activeChatId = created.id
                 messages = created.messages
+                chatSearch = ""
             }) { Icon(Icons.Default.AddComment, "Новый диалог", tint = accent) }
-            IconButton(onClick = { chats = YoAiChatRepository.load(activity); showChats = true }) {
+            IconButton(onClick = { chats = YoAiChatRepository.load(activity); chatSearch = ""; showChats = true }) {
                 Icon(Icons.Default.Forum, "История диалогов", tint = accent)
             }
-            IconButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }) {
-                Icon(Icons.Default.AccountCircle, "Профили ИИ", tint = accent)
-            }
+            IconButton(onClick = {
+                val transcript = messages.joinToString("\n\n") { (if (it.role == "user") "Я" else "YO! AI") + ":\n" + it.content }
+                val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "YO! AI — " + (chats.firstOrNull { it.id == activeChatId }?.title ?: "Диалог"))
+                    .putExtra(Intent.EXTRA_TEXT, transcript)
+                activity.startActivity(Intent.createChooser(intent, "Экспорт диалога"))
+            }) { Icon(Icons.Default.Share, "Экспорт диалога", tint = accent) }
             IconButton(onClick = {
                 endpointDraft = endpoint; modelDraft = model; keyDraft = apiKey
                 promptDraft = systemPrompt; memoryDraft = memory; profileNameDraft = profileName
                 toneDraft = aiTone; verbosityDraft = aiVerbosity; customInstructionsDraft = aiCustomInstructions; nicknameDraft = aiNickname
+                settingsTab = "Персонализация"
                 showConfig = true
-            }) { Icon(Icons.Default.Settings, "Настроить ИИ", tint = accent) }
+            }) { Icon(Icons.Default.Settings, "Настройки YO! AI", tint = accent) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(messages) { message ->
@@ -2793,7 +2798,15 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         title = { Text("История диалогов") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                chats.forEach { chat ->
+                OutlinedTextField(
+                    value = chatSearch,
+                    onValueChange = { chatSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Поиск по названию диалога") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) }
+                )
+                chats.filter { it.title.contains(chatSearch, ignoreCase = true) }.forEach { chat ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(
                             modifier = Modifier.weight(1f),
@@ -2809,6 +2822,10 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                                 Text(chat.messages.count { it.role == "user" }.toString() + " сообщений", color = YoMuted, fontSize = 10.sp)
                             }
                         }
+                        IconButton(onClick = {
+                            pendingRenameChatId = chat.id
+                            renameChatDraft = chat.title
+                        }) { Icon(Icons.Default.Edit, "Переименовать диалог", tint = accent) }
                         IconButton(onClick = { pendingDeleteChatId = chat.id }) {
                             Icon(Icons.Default.DeleteOutline, "Удалить диалог", tint = YoMuted)
                         }
@@ -2818,6 +2835,27 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
         },
         confirmButton = { TextButton(onClick = { showChats = false }) { Text("Готово", color = accent) } }
+    )
+    if (pendingRenameChatId != null) AlertDialog(
+        onDismissRequest = { pendingRenameChatId = null },
+        title = { Text("Переименовать диалог") },
+        text = {
+            OutlinedTextField(
+                value = renameChatDraft,
+                onValueChange = { renameChatDraft = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Название") }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                pendingRenameChatId?.let { id -> YoAiChatRepository.rename(activity, id, renameChatDraft) }
+                chats = YoAiChatRepository.load(activity)
+                pendingRenameChatId = null
+            }) { Text("Сохранить", color = accent) }
+        },
+        dismissButton = { TextButton(onClick = { pendingRenameChatId = null }) { Text("Отмена") } }
     )
     if (pendingDeleteChatId != null) AlertDialog(
         onDismissRequest = { pendingDeleteChatId = null },
@@ -2848,12 +2886,17 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Управляй тем, как YO! AI выглядит в общении и как работает.", color = YoMuted, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("Персонализация", "Профиль", "Память").forEach { tab ->
+                    listOf("Персонализация", "Профиль", "Память", "Голос").forEach { tab ->
                         FilterChip(selected = settingsTab == tab, onClick = { settingsTab = tab }, label = { Text(tab, fontSize = 10.sp) })
                     }
                 }
                 if (settingsTab == "Профиль") {
                 Text("Профиль подключения", color = accent, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = { profiles = YoAiProfileRepository.load(activity); showProfiles = true }) {
+                    Icon(Icons.Default.AccountCircle, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Управление профилями (${profiles.size})")
+                }
                 OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it }, label = { Text("Название профиля") }, singleLine = true)
                 Text("Совместимый Chat Completions API. Каждый профиль хранит свой адрес, модель и зашифрованный ключ.", color = YoMuted, fontSize = 11.sp)
                 OutlinedTextField(value = endpointDraft, onValueChange = { endpointDraft = it }, label = { Text("Адрес API") }, singleLine = true)
@@ -2877,10 +2920,24 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                     }
                     OutlinedTextField(value = customInstructionsDraft, onValueChange = { customInstructionsDraft = it }, label = { Text("Дополнительные инструкции") }, minLines = 3, maxLines = 6)
                     OutlinedTextField(value = promptDraft, onValueChange = { promptDraft = it }, label = { Text("Системная инструкция") }, minLines = 3, maxLines = 5)
-                } else {
+                } else if (settingsTab == "Память") {
                     Text("Память YO! AI", color = accent, fontWeight = FontWeight.SemiBold)
                     Text("Сохраняй устойчивые факты и предпочтения, которые помощник будет учитывать в новых диалогах.", color = YoMuted, fontSize = 11.sp)
                     OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, label = { Text("Долговременная память") }, minLines = 5, maxLines = 10)
+                } else {
+                    Text("Голос и речь", color = accent, fontWeight = FontWeight.SemiBold)
+                    Text("Управление озвучиванием ответов и голосовым вводом.", color = YoMuted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Автоматически озвучивать ответы", color = YoWhite, fontSize = 13.sp)
+                            Text("Каждый ответ будет произноситься после получения.", color = YoMuted, fontSize = 10.sp)
+                        }
+                        Switch(checked = autoVoice, onCheckedChange = {
+                            autoVoice = it
+                            prefs.edit().putBoolean("voice_auto", it).apply()
+                        })
+                    }
+                    Text("Голосовой ввод запускается кнопкой микрофона рядом с полем сообщения. Доступность распознавания зависит от сервисов речи на устройстве.", color = YoMuted, fontSize = 10.sp)
                 }
             }
         },
