@@ -840,7 +840,29 @@ private fun HomeCategories(
                 editMode = editMode,
                 onConfig = onWorkspace
             )
-            rootVisible.chunked(2).forEach { categoryRow ->
+            val gridColumns = columns.coerceIn(1, 5)
+            val categoryRows = buildList<List<Category>> {
+                val row = mutableListOf<Category>()
+                var occupied = 0
+                rootVisible.forEach { category ->
+                    val span = category.size.coerceIn(1, gridColumns)
+                    if (occupied + span > gridColumns) {
+                        add(row.toList())
+                        row.clear()
+                        occupied = 0
+                    }
+                    row.add(category)
+                    occupied += span
+                    if (occupied == gridColumns) {
+                        add(row.toList())
+                        row.clear()
+                        occupied = 0
+                    }
+                }
+                if (row.isNotEmpty()) add(row.toList())
+            }
+            categoryRows.forEach { categoryRow ->
+                val occupied = categoryRow.sumOf { it.size.coerceIn(1, gridColumns) }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -849,6 +871,7 @@ private fun HomeCategories(
                         val categoryApps = apps.filter { it.packageName in category.appPackages }
                         val children = categories.filter { it.parentId == category.id && !it.hidden }
                             .sortedBy { it.order }
+                        val span = category.size.coerceIn(1, gridColumns)
                         CategoryCard(
                             category, categoryApps, children,
                             editMode, accent, activity,
@@ -874,10 +897,10 @@ private fun HomeCategories(
                                 })
                             },
                             onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(span.toFloat())
                         )
                     }
-                    if (categoryRow.size == 1) Spacer(Modifier.weight(1f))
+                    if (occupied < gridColumns) Spacer(Modifier.weight((gridColumns - occupied).toFloat()))
                 }
             }
         }
@@ -1611,7 +1634,7 @@ private fun CategoryCard(
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier.fillMaxWidth()
-            .height(if (category.size > 1) 158.dp else 132.dp)
+            .height(when (category.size.coerceIn(1, 3)) { 1 -> 132.dp; 2 -> 158.dp; else -> 190.dp })
             .graphicsLayer {
                 translationX = dragOffset.x
                 translationY = dragOffset.y
