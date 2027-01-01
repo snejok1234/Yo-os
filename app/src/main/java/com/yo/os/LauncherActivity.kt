@@ -158,11 +158,26 @@ class LauncherActivity : ComponentActivity() {
     }
 
     fun openWidgetPicker() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_APP_WIDGETS)) {
+            Toast.makeText(this, "На устройстве нет поддержки Android-виджетов", Toast.LENGTH_LONG).show()
+            return
+        }
         pendingWidgetId = widgetHost.allocateAppWidgetId()
-        widgetPicker.launch(
-            Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
-        )
+        val pickerIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+        try {
+            if (pickerIntent.resolveActivity(packageManager) == null) {
+                widgetHost.deleteAppWidgetId(pendingWidgetId)
+                pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                Toast.makeText(this, "Системный выбор виджетов недоступен. Проверь обновление Android System UI.", Toast.LENGTH_LONG).show()
+                return
+            }
+            widgetPicker.launch(pickerIntent)
+        } catch (error: Exception) {
+            widgetHost.deleteAppWidgetId(pendingWidgetId)
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            Toast.makeText(this, "Не удалось открыть список виджетов: " + (error.message ?: "ошибка Android"), Toast.LENGTH_LONG).show()
+        }
     }
 
     fun removeWidget(id: Int) {
@@ -568,7 +583,7 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("YO! OS обновилась", color = Color(0xFF9B83D5), fontWeight = FontWeight.Bold)
-                            Text("Версия 3.4.0", color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Версия " + UpdateRepository.currentVersionName(activity), color = YoWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
                     },
                     text = {
@@ -576,10 +591,8 @@ private fun YoLauncherTheme(activity: LauncherActivity) {
                             Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Text("YO! AI", color = YoGold, fontWeight = FontWeight.SemiBold)
-                            Text("• Лучше понимает сообщения с опечатками, пропущенными буквами, сленгом и неточными формулировками. Учитывает контекст и не требует идеальных команд.\n• Может опираться на реальные сведения о версиях YO! OS и истории обновлений.", color = YoWhite, fontSize = 13.sp)
-                            Text("Обновления", color = YoGold, fontWeight = FontWeight.SemiBold)
-                            Text("• Исправлена проверка новых версий и сравнение versionCode.\n• История версий очищена от повторов одной и той же версии.\n• Добавлено это окно с описанием обновления — оно появится один раз после установки.", color = YoWhite, fontSize = 13.sp)
+                            Text("Что нового", color = YoGold, fontWeight = FontWeight.SemiBold)
+                            Text(UpdateRepository.localReleaseNotes(installedVersionCode), color = YoWhite, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                     },
                     confirmButton = {
@@ -677,9 +690,8 @@ private fun HomeCategories(
     onOpenCategory: (String) -> Unit
 ) {
     val rootVisible = categories.filter {
-        !it.hidden && it.parentId == null && it.page == selectedPage
+        !it.hidden && it.parentId == null
     }.sortedWith(compareByDescending<Category> { it.pinned }.thenBy { it.order })
-    val maxPage = maxOf(categories.maxOfOrNull { it.page } ?: 0, workspace.pageCount - 1)
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     val batteryFilter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
     var batteryIntent by remember {
@@ -704,26 +716,11 @@ private fun HomeCategories(
     } ?: -1
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)
-            .pointerInput(editMode) { detectTapGestures(onLongPress = { onGesture("long_press") }) }
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().height(76.dp)
-                .pointerInput(Unit) {
-                    var dragDistance = 0f
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { change, amount ->
-                            dragDistance += amount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            if (dragDistance > 38f) onGesture("swipe_down")
-                            else if (dragDistance < -38f) onGesture("swipe_up")
-                            dragDistance = 0f
-                        },
-                        onDragCancel = { dragDistance = 0f }
-                    )
-                }
                 .background(Color(0xE8151821), RoundedCornerShape(15.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.34f), RoundedCornerShape(15.dp))
                 .padding(start = 13.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
@@ -754,22 +751,6 @@ private fun HomeCategories(
         val visibleCorePulse = if (animationsEnabled) corePulse else 1f
         Row(
             Modifier.fillMaxWidth().height(66.dp)
-                .pointerInput(selectedPage, maxPage) {
-                    var dragDistance = 0f
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, amount ->
-                            dragDistance += amount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            if (dragDistance < -60f) onGesture("swipe_left")
-                            else if (dragDistance > 60f) onGesture("swipe_right")
-                            dragDistance = 0f
-                        },
-                        onDragCancel = { dragDistance = 0f }
-                    )
-                }
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onGesture("double_tap") }) }
                 .background(Color(0xFF141217).copy(alpha = 0.96f), RoundedCornerShape(13.dp))
                 .border(1.dp, YoGold.copy(alpha = 0.38f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -828,12 +809,14 @@ private fun HomeCategories(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onAddWidget, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("ДОБАВИТЬ ANDROID-ВИДЖЕТ", color = YoMuted, fontSize = 8.sp)
-            }
+        OutlinedButton(
+            onClick = onAddWidget,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(11.dp)
+        ) {
+            Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("Добавить виджет", color = YoGold, fontSize = 11.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
@@ -844,42 +827,14 @@ private fun HomeCategories(
             }
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onPage(selectedPage - 1) }, enabled = selectedPage > 0) {
-                Icon(Icons.Default.ArrowBack, "Предыдущая страница")
-            }
-            Text("SECTOR  /  ${(selectedPage + 1).toString().padStart(2, '0')}", color = YoMuted, fontSize = 9.sp, letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onPage(selectedPage + 1) }, enabled = selectedPage < maxPage) {
-                Icon(Icons.Default.ArrowForward, "Следующая страница")
-            }
-            if (editMode) {
-                IconButton(onClick = onAddPage, enabled = workspace.pageCount < 12) { Icon(Icons.Default.Add, "Добавить страницу", tint = YoOrange) }
-                IconButton(onClick = onRemovePage, enabled = selectedPage > 0) { Icon(Icons.Default.DeleteOutline, "Удалить страницу", tint = YoOrange) }
-                TextButton(onClick = onCategoriesScreen) { Text("КАТЕГОРИИ", color = accent) }
-            }
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (selectedPage == 0) {
-                item(span = { GridItemSpan(columns) }) {
-                    WorkspaceDashboard(
-                        activity = activity,
-                        config = workspace,
-                        editMode = editMode,
-                        onConfig = onWorkspace
-                    )
-                }
-            }
-            items(
-                rootVisible,
-                key = { it.id },
-                span = { GridItemSpan(it.size.coerceIn(1, columns)) }
-            ) { category ->
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            WorkspaceDashboard(
+                activity = activity,
+                config = workspace,
+                editMode = editMode,
+                onConfig = onWorkspace
+            )
+            rootVisible.forEach { category ->
                 val categoryApps = apps.filter { it.packageName in category.appPackages }
                 val children = categories.filter { it.parentId == category.id && !it.hidden }
                     .sortedBy { it.order }
@@ -888,32 +843,26 @@ private fun HomeCategories(
                     editMode, accent, activity,
                     onOpenCategory = onOpenCategory,
                     onMove = { offset ->
-                        val visible = rootVisible
-                        val index = visible.indexOfFirst { it.id == category.id }
-                        val target = (index + offset).coerceIn(0, visible.lastIndex)
+                        val index = rootVisible.indexOfFirst { it.id == category.id }
+                        val target = (index + offset).coerceIn(0, rootVisible.lastIndex)
                         if (index >= 0 && target != index) {
-                            val list = visible.toMutableList()
+                            val list = rootVisible.toMutableList()
                             list.add(target, list.removeAt(index))
                             val replacements = categories.toMutableList()
                             list.forEachIndexed { order, item ->
                                 val original = replacements.indexOfFirst { it.id == item.id }
-                                if (original >= 0) replacements[original] = item.copy(order = order)
+                                if (original >= 0) replacements[original] = item.copy(order = order, page = 0)
                             }
                             onCategories(replacements)
                         }
                     },
                     onResize = { size ->
                         onCategories(categories.map {
-                            if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3))
-                            else it
+                            if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3), page = 0)
+                            else it.copy(page = 0)
                         })
                     },
-                    onPageMove = { page ->
-                        onCategories(categories.map {
-                            if (it.id == category.id) it.copy(page = page.coerceAtLeast(0))
-                            else it
-                        })
-                    }
+                    onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) }
                 )
             }
         }
@@ -1278,7 +1227,11 @@ private fun ControlCenterScreen(
         }
         val audioManager = activity.getSystemService(android.media.AudioManager::class.java)
         var volume by remember { mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat()) }
+        var ringVolume by remember { mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_RING).toFloat()) }
+        var alarmVolume by remember { mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_ALARM).toFloat()) }
         val maxVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val maxRingVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_RING).coerceAtLeast(1)
+        val maxAlarmVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM).coerceAtLeast(1)
         val canWriteBrightness = android.provider.Settings.System.canWrite(activity)
         var brightness by remember {
             mutableFloatStateOf(runCatching {
@@ -1296,6 +1249,24 @@ private fun ControlCenterScreen(
                 volume = it
                 audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, it.toInt(), 0)
             }, valueRange = 0f..maxVolume.toFloat())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Notifications, null, tint = YoGold, modifier = Modifier.size(16.dp))
+                Text("ЗВОНОК", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                Text("${ringVolume.toInt()}/$maxRingVolume", color = YoWhite, fontSize = 9.sp)
+            }
+            Slider(value = ringVolume, onValueChange = {
+                ringVolume = it
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_RING, it.toInt(), 0)
+            }, valueRange = 0f..maxRingVolume.toFloat())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Alarm, null, tint = YoGold, modifier = Modifier.size(16.dp))
+                Text("БУДИЛЬНИК", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                Text("${alarmVolume.toInt()}/$maxAlarmVolume", color = YoWhite, fontSize = 9.sp)
+            }
+            Slider(value = alarmVolume, onValueChange = {
+                alarmVolume = it
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_ALARM, it.toInt(), 0)
+            }, valueRange = 0f..maxAlarmVolume.toFloat())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Brightness6, null, tint = YoGold, modifier = Modifier.size(16.dp))
                 Text("ЯРКОСТЬ", color = YoMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
@@ -1323,7 +1294,10 @@ private fun ControlCenterScreen(
             Triple("Звук и вибрация", "android.settings.SOUND_SETTINGS", Icons.Default.VolumeUp),
             Triple("Батарея", "android.settings.BATTERY_SAVER_SETTINGS", Icons.Default.BatteryChargingFull),
             Triple("Приложения", "android.settings.APPLICATION_SETTINGS", Icons.Default.Apps),
-            Triple("Уведомления", "YO_NOTIFICATIONS", Icons.Default.Notifications)
+            Triple("Уведомления", "YO_NOTIFICATIONS", Icons.Default.Notifications),
+            Triple("Не беспокоить", "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS", Icons.Default.DoNotDisturbOn),
+            Triple("Хранилище", "android.settings.INTERNAL_STORAGE_SETTINGS", Icons.Default.Storage),
+            Triple("Экономия заряда", "android.settings.BATTERY_SAVER_SETTINGS", Icons.Default.BatterySaver)
         )
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -3165,7 +3139,6 @@ private fun SettingsScreen(
   item{SettingsSection("Анимации","Эффекты частиц и движение фона.",accent){Row(verticalAlignment=Alignment.CenterVertically){Text(if(animationsEnabled)"Включены" else "Выключены",color=YoWhite,modifier=Modifier.weight(1f));Switch(checked=animationsEnabled,onCheckedChange=onAnimationsEnabled)}}}
   item{SettingsSection("Android-виджеты","Добавление и управление системными виджетами.",accent){Text("Подключено: "+widgetIds.size,color=YoMuted);Button(onClick=onAddWidget,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text("Добавить виджет")};widgetIds.forEachIndexed{i,id->Row(verticalAlignment=Alignment.CenterVertically){Text("Виджет "+(i+1),color=YoWhite,modifier=Modifier.weight(1f));TextButton(onClick={onRemoveWidget(id)}){Text("Удалить")}}}}}
   item{SettingsSection("Погода","Город погодного модуля. Геолокация не используется.",accent){OutlinedTextField(value=city,onValueChange={city=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Город")});Button(onClick={activity.getSharedPreferences("yo_weather",Context.MODE_PRIVATE).edit().putString("city",city.trim()).apply();Toast.makeText(activity,"Город сохранён",Toast.LENGTH_SHORT).show()},enabled=city.isNotBlank()){Text("Сохранить")}}}
-  item{SettingsSection("Жесты","Действия для свайпов, двойного и долгого нажатия.",accent){OutlinedButton(onClick=onGestures,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Gesture,null);Text("Настроить жесты")}}}
   item{SettingsSection("Резервная копия","Категории, рабочее пространство, жесты и оформление. Android-виджеты и разрешения не переносятся.",accent){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={exportLauncher.launch("yo-os-backup.json")}){Text("Экспорт")};OutlinedButton(onClick={importLauncher.launch(arrayOf("application/json","*/*"))}){Text("Импорт")}}}}
   item{SettingsSection("Обновление системы","Проверка и установка новой версии. Подробности изменений — в истории версий.",accent){
    Row(verticalAlignment=Alignment.CenterVertically){
@@ -3195,7 +3168,7 @@ private fun SettingsScreen(
   item{SettingsSection("История версий","Список опубликованных версий и изменений YO! OS.",accent){
    OutlinedButton(onClick=onVersionHistory,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.History,null);Text("Открыть историю версий")}
   }}
-  item{SettingsSection("Доступы Android","Для статистики нужен специальный Usage Access. Для ленты уведомлений — отдельный доступ.",accent){OutlinedButton(onClick={activity.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))},modifier=Modifier.fillMaxWidth()){Text("Доступ к статистике")};OutlinedButton(onClick={activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()){Text("Доступ к уведомлениям")}}}
+  item{SettingsSection("Доступы Android","Для музыкального управления и ленты уведомлений используются системные разрешения.",accent){OutlinedButton(onClick={activity.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))},modifier=Modifier.fillMaxWidth()){Text("Доступ к уведомлениям")}}}
   item{Text("YO! OS · PERSONAL SYSTEM",color=YoMuted,fontSize=9.sp,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)}
  }
 }

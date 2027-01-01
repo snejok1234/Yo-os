@@ -10,7 +10,7 @@ import org.json.JSONObject
  * changing the user's existing layout.
  */
 data class WorkspaceConfig(
-    val pageCount: Int = 2,
+    val pageCount: Int = 1,
     val enabledModules: Set<String> = WorkspaceManager.defaultModules,
     val moduleOrder: List<String> = WorkspaceManager.defaultModules.toList(),
     val moduleSizes: Map<String, Int> = WorkspaceManager.defaultModules.associateWith { 1 },
@@ -21,13 +21,12 @@ object WorkspaceManager {
     private const val PREFS = "yo_workspace"
     private const val CONFIG = "config_json"
 
-    val defaultModules = linkedSetOf("music", "calendar", "weather", "battery", "usage")
+    val defaultModules = linkedSetOf("music", "calendar", "weather", "battery")
     val moduleLabels = linkedMapOf(
         "music" to "Музыка",
         "calendar" to "Календарь",
         "weather" to "Погода",
-        "battery" to "Батарея",
-        "usage" to "Статистика"
+        "battery" to "Батарея"
     )
     val defaultGestures = linkedMapOf(
         "swipe_up" to "apps",
@@ -73,7 +72,7 @@ object WorkspaceManager {
                 gesturesJson.optString(key, default).takeIf { it in actionLabels.keys } ?: default
             }
             WorkspaceConfig(
-                pageCount = json.optInt("pageCount", 2).coerceIn(1, 12),
+                pageCount = 1,
                 enabledModules = modules,
                 moduleOrder = order,
                 moduleSizes = sizes,
@@ -96,7 +95,7 @@ object WorkspaceManager {
         }
         val json = JSONObject()
             .put("schema", 2)
-            .put("pageCount", config.pageCount.coerceIn(1, 12))
+            .put("pageCount", 1)
             .put("enabledModules", modules)
             .put("moduleOrder", order)
             .put("moduleSizes", sizes)
