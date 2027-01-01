@@ -37,6 +37,7 @@ class YoVoiceWakeService : Service() {
     private var ttsReady = false
     private var overlay: TextView? = null
     private var awaitingCommand = false
+    private var awaitingTimer = false
     private var restarting = false
     private var torchEnabled = false
 
@@ -145,6 +146,11 @@ class YoVoiceWakeService : Service() {
     }
 
     private fun handleCommand(command: String) {
+        if (awaitingTimer) {
+            awaitingTimer = false
+            setTimer(command)
+            return
+        }
         updateOverlay("YO! • $command")
         val appQuery = command.replaceFirst(Regex("^(открой|открыть|запусти|запустить|включи|включить)\\s+"), "").trim()
         when {
@@ -181,6 +187,7 @@ class YoVoiceWakeService : Service() {
         val amount = Regex("\\d+").find(command)?.value?.toIntOrNull()
         if (amount == null || amount <= 0) {
             speak("На сколько поставить таймер?")
+            awaitingTimer = true
             awaitingCommand = true
             scheduleListen(900)
             return
