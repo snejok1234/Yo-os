@@ -813,14 +813,14 @@ private fun HomeCategories(
                 }
             }
         }
-        OutlinedButton(
+        TextButton(
             onClick = onAddWidget,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(11.dp)
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
-            Text("Добавить виджет", color = YoGold, fontSize = 11.sp)
+            Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Добавить виджет", color = YoGold, fontSize = 10.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
