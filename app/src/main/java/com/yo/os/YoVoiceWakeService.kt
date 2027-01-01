@@ -35,6 +35,7 @@ class YoVoiceWakeService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pendingSpeech: String? = null
     private var overlay: TextView? = null
     private var awaitingCommand = false
     private var awaitingTimer = false
@@ -59,9 +60,35 @@ class YoVoiceWakeService : Service() {
             startForeground(NOTIFICATION_ID, buildNotification())
         }
         showOverlay("YO! • слушаю")
-        tts = TextToSpeech(this) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale("ru", "RU")
+        tts = TextToSpeech(applicationContext) { status ->
+            val engine = tts
+            if (status != TextToSpeech.SUCCESS || engine == null) {
+                ttsReady = false
+                updateOverlay("YO! • синтез речи недоступен")
+                return@TextToSpeech
+            }
+            val russianResult = runCatching { engine.setLanguage(Locale("ru", "RU")) }
+                .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (russianResult == TextToSpeech.LANG_MISSING_DATA ||
+                russianResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                val russianVoice = runCatching {
+                    engine.voices?.firstOrNull { it.locale.language.equals("ru", ignoreCase = true) }
+                }.getOrNull()
+                if (russianVoice != null) {
+                    engine.voice = russianVoice
+                } else {
+                    ttsReady = false
+                    updateOverlay("YO! • установи русский голос в настройках Android")
+                    return@TextToSpeech
+                }
+            }
+            engine.setSpeechRate(1.0f)
+            ttsReady = true
+            updateOverlay("YO! • голос готов, слушаю")
+            pendingSpeech?.also {
+                pendingSpeech = null
+                speak(it)
+            }
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             updateOverlay("YO! • распознавание недоступно")
@@ -271,7 +298,20 @@ class YoVoiceWakeService : Service() {
     }
 
     private fun speak(text: String) {
-        if (ttsReady) tts?.speak(text.take(500), TextToSpeech.QUEUE_FLUSH, null, "yo-voice")
+        val message = text.trim().take(500)
+        if (message.isBlank()) return
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            pendingSpeech = message
+            return
+        }
+        val result = runCatching {
+            engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "yo-voice-${System.currentTimeMillis()}")
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) {
+            pendingSpeech = message
+            updateOverlay("YO! • не удалось запустить голосовой ответ")
+        }
     }
 
     private fun showOverlay(text: String) {
