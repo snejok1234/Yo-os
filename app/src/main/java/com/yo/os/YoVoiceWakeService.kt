@@ -150,9 +150,14 @@ class YoVoiceWakeService : Service() {
         when {
             command.contains("фонарик") || command.contains("вспышк") -> {
                 toggleTorch(
-                command.contains("выключ") || command.contains("отключ") || command.contains("погаси")
-            )
+                    command.contains("выключ") || command.contains("отключ") || command.contains("погаси")
+                )
             }
+            command.contains("вайфай") || command.contains("wi-fi") || command.contains("wi fi") ->
+                openSystemAction(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS), "Открываю настройки Wi-Fi")
+            command.contains("bluetooth") || command.contains("блютуз") ->
+                openSystemAction(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS), "Открываю Bluetooth")
+            command.contains("таймер") -> setTimer(command)
             command.startsWith("открой") || command.startsWith("открыть") ||
                 command.startsWith("запусти") || command.startsWith("запустить") -> {
                 if (launchInstalledApp(appQuery)) {
@@ -162,6 +167,31 @@ class YoVoiceWakeService : Service() {
             }
             else -> askAi(command)
         }
+    }
+
+    private fun openSystemAction(intent: Intent, response: String) {
+        runCatching {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onSuccess { speak(response) }
+            .onFailure { speak("Не удалось открыть этот раздел") }
+        scheduleListen(1200)
+    }
+
+    private fun setTimer(command: String) {
+        val amount = Regex("\\d+").find(command)?.value?.toIntOrNull()
+        if (amount == null || amount <= 0) {
+            speak("На сколько поставить таймер?")
+            awaitingCommand = true
+            scheduleListen(900)
+            return
+        }
+        val seconds = if (command.contains("секунд")) amount else amount * 60
+        openSystemAction(
+            Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds.coerceAtMost(86400))
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false),
+            "Ставлю таймер"
+        )
     }
 
     private fun launchInstalledApp(query: String): Boolean {
