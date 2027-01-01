@@ -282,7 +282,7 @@ class YoVoiceWakeService : Service() {
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 12f
                 setPadding(22, 12, 22, 12)
-                text = text
+                this.text = text
                 setBackgroundColor(android.graphics.Color.argb(225, 28, 24, 35))
                 elevation = 12f
             }
