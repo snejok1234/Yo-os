@@ -43,7 +43,20 @@ class YoVoiceWakeService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            stopSelf()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        }
         showOverlay("YO! • слушаю")
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -189,9 +202,7 @@ class YoVoiceWakeService : Service() {
         }
         scope.launch {
             val answer = runCatching {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    kotlinx.coroutines.runBlocking {
-                        YoAiRepository.sendAgentMessage(
+                YoAiRepository.sendAgentMessage(
                             endpoint = profile.endpoint,
                             model = profile.model,
                             apiKey = profile.apiKey,
@@ -213,8 +224,6 @@ class YoVoiceWakeService : Service() {
                                 else -> "Неизвестная команда"
                             }
                         }
-                    }
-                }
             }.getOrElse { "Не удалось выполнить запрос: ${it.message ?: "ошибка"}" }
             speak(answer)
             updateOverlay("YO! • готов")
