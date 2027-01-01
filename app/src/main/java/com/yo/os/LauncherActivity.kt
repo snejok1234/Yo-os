@@ -1030,9 +1030,6 @@ private fun WorkspaceModuleCard(
                                         Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
                                     }
                             }
-                                .onFailure {
-                                    Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
-                                }
                         }
                     )
                 }
