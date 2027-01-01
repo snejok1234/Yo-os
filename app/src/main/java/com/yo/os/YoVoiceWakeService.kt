@@ -213,7 +213,8 @@ class YoVoiceWakeService : Service() {
                 openSystemAction(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS), "Открываю Bluetooth")
             command.contains("таймер") -> setTimer(command)
             command.startsWith("открой") || command.startsWith("открыть") ||
-                command.startsWith("запусти") || command.startsWith("запустить") -> {
+                command.startsWith("запусти") || command.startsWith("запустить") ||
+                command.startsWith("включи") || command.startsWith("включить") -> {
                 if (launchInstalledApp(appQuery)) {
                     speak("Открываю")
                     scheduleListen(1200)
@@ -232,15 +233,33 @@ class YoVoiceWakeService : Service() {
     }
 
     private fun setTimer(command: String) {
-        val amount = Regex("\\d+").find(command)?.value?.toIntOrNull()
-        if (amount == null || amount <= 0) {
+        val normalized = command.lowercase(Locale("ru", "RU"))
+        val durationMatches = Regex("(\\d+)\\s*(час(?:а|ов)?|ч\\.?|минут(?:у|ы)?|мин\\.?|секунд(?:у|ы)?|сек\\.?)")
+            .findAll(normalized)
+            .toList()
+        var seconds = durationMatches.sumOf { match ->
+            val value = match.groupValues[1].toIntOrNull() ?: 0
+            val unit = match.groupValues[2]
+            value * when {
+                unit.startsWith("час") || unit.startsWith("ч") -> 3600
+                unit.startsWith("сек") -> 1
+                else -> 60
+            }
+        }
+        if (seconds == 0) {
+            seconds = when {
+                normalized.contains("полчаса") -> 1800
+                Regex("\\bчас\\b").containsMatchIn(normalized) -> 3600
+                else -> Regex("\\d+").find(normalized)?.value?.toIntOrNull()?.times(60) ?: 0
+            }
+        }
+        if (seconds <= 0) {
             speak("На сколько поставить таймер?")
             awaitingTimer = true
             awaitingCommand = true
             scheduleListen(900)
             return
         }
-        val seconds = if (command.contains("секунд")) amount else amount * 60
         openSystemAction(
             Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
                 .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds.coerceAtMost(86400))
