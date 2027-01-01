@@ -91,7 +91,7 @@ jobs:
           name: YO! OS 3.7.0 — Home & Control Center (build ${{ github.run_number }})
           body: |
             YOOS_VERSION_NAME=3.7.0
-            YOOS_VERSION_CODE=40
+            YOOS_VERSION_CODE=39
 
             YO! AI — настройки и подключение
             - Экран настроек ИИ переработан: полноэкранная компоновка вместо небольшого диалога.

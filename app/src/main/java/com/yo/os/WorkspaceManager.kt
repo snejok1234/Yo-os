@@ -59,10 +59,9 @@ object WorkspaceManager {
             ?: return WorkspaceConfig()
         return runCatching {
             val json = JSONObject(raw)
-            val schema = json.optInt("schema", 1)
             val modulesJson = json.optJSONArray("enabledModules") ?: JSONArray()
             val modules = (0 until modulesJson.length()).map { modulesJson.optString(it) }
-                .filter { it in moduleLabels.keys }.toSet() + if (schema < 3) setOf("torch") else emptySet()
+                .filter { it in moduleLabels.keys }.toSet() + "torch"
             val orderJson = json.optJSONArray("moduleOrder") ?: JSONArray()
             val savedOrder = (0 until orderJson.length()).map { orderJson.optString(it) }
                 .filter { it in moduleLabels.keys }.distinct()
@@ -96,7 +95,7 @@ object WorkspaceManager {
             gestures.put(key, config.gestures[key]?.takeIf { it in actionLabels.keys } ?: defaultGestures.getValue(key))
         }
         val json = JSONObject()
-            .put("schema", 3)
+            .put("schema", 2)
             .put("pageCount", 1)
             .put("enabledModules", modules)
             .put("moduleOrder", order)

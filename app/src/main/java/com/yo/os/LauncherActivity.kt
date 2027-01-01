@@ -1017,8 +1017,17 @@ private fun WorkspaceModuleCard(
                         enabled = torchCameraId != null,
                         onCheckedChange = { enabled ->
                             val id = torchCameraId ?: return@Switch
-                            runCatching { cameraManager.setTorchMode(id, enabled) }
-                                .onSuccess { torchEnabled = enabled }
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                    activity, android.Manifest.permission.CAMERA
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 302)
+                            } else {
+                                runCatching { cameraManager.setTorchMode(id, enabled) }
+                                    .onSuccess { torchEnabled = enabled }
+                                    .onFailure {
+                                        Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
                                 .onFailure {
                                     Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
                                 }
@@ -1253,6 +1262,61 @@ private fun ControlCenterScreen(
                 Text("ЦЕНТР УПРАВЛЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
             Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(23.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        var voiceEnabled by remember {
+            mutableStateOf(activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE).getBoolean("enabled", false))
+        }
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
+                .border(1.dp, if (voiceEnabled) YoGold.copy(alpha = 0.55f) else YoBorder, RoundedCornerShape(13.dp))
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("YO! VOICE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                    Text(if (voiceEnabled) "Фоновая активация включена" else "Скажи «Йоу» из любого приложения",
+                        color = YoMuted, fontSize = 9.sp)
+                }
+                Switch(
+                    checked = voiceEnabled,
+                    onCheckedChange = { enabled ->
+                        val prefs = activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE)
+                        if (!enabled) {
+                            activity.stopService(Intent(activity, YoVoiceWakeService::class.java))
+                            prefs.edit().putBoolean("enabled", false).apply()
+                            voiceEnabled = false
+                        } else if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                activity, android.Manifest.permission.RECORD_AUDIO
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 303)
+                            Toast.makeText(activity, "Разреши микрофон и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
+                        } else if (!android.provider.Settings.canDrawOverlays(activity)) {
+                            activity.startActivity(Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${activity.packageName}")
+                            ))
+                            Toast.makeText(activity, "Разреши отображение поверх других приложений и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
+                        } else {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    activity, android.Manifest.permission.POST_NOTIFICATIONS
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 304)
+                                Toast.makeText(activity, "Разреши уведомление и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
+                            } else {
+                                prefs.edit().putBoolean("enabled", true).apply()
+                                androidx.core.content.ContextCompat.startForegroundService(
+                                    activity, Intent(activity, YoVoiceWakeService::class.java)
+                                )
+                                voiceEnabled = true
+                            }
+                        }
+                    }
+                )
+            }
+            Text("Микрофон работает в фоне, пока функция включена. Android покажет системный индикатор и постоянное уведомление.",
+                color = YoMuted, fontSize = 8.sp)
         }
         Spacer(Modifier.height(12.dp))
         Row(
