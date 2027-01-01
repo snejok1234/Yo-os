@@ -140,8 +140,10 @@ class YoVoiceWakeService : Service() {
             }
             command.startsWith("открой") || command.startsWith("открыть") ||
                 command.startsWith("запусти") || command.startsWith("запустить") -> {
-                if (launchInstalledApp(appQuery)) speak("Открываю")
-                else askAi(command)
+                if (launchInstalledApp(appQuery)) {
+                    speak("Открываю")
+                    scheduleListen(1200)
+                } else askAi(command)
             }
             else -> askAi(command)
         }
@@ -274,7 +276,10 @@ class YoVoiceWakeService : Service() {
             .setContentTitle("YO! VOICE активен")
             .setContentText("Скажи «Йоу», чтобы вызвать помощника")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Выключить", stop).build())
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                "Выключить", stop
+            ).build())
             .build()
     }
 
