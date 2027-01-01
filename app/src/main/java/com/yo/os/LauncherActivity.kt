@@ -12,8 +12,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -798,7 +796,13 @@ private fun HomeCategories(
                 ) {
                     AndroidView(
                         factory = { widgetView },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 240.dp)
+                        update = { view ->
+                            val provider = AppWidgetManager.getInstance(activity).getAppWidgetInfo(id)
+                            if (provider != null) {
+                                (view as? android.appwidget.AppWidgetHostView)?.setAppWidget(id, provider)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp)
                     )
                     if (editMode) {
                         TextButton(
@@ -809,14 +813,14 @@ private fun HomeCategories(
                 }
             }
         }
-        OutlinedButton(
+        TextButton(
             onClick = onAddWidget,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(11.dp)
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
-            Text("Добавить виджет", color = YoGold, fontSize = 11.sp)
+            Icon(Icons.Default.Add, null, tint = YoGold, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Добавить виджет", color = YoGold, fontSize = 10.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("SYSTEM MODULES", color = YoGold, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
@@ -834,36 +838,68 @@ private fun HomeCategories(
                 editMode = editMode,
                 onConfig = onWorkspace
             )
-            rootVisible.forEach { category ->
-                val categoryApps = apps.filter { it.packageName in category.appPackages }
-                val children = categories.filter { it.parentId == category.id && !it.hidden }
-                    .sortedBy { it.order }
-                CategoryCard(
-                    category, categoryApps, children,
-                    editMode, accent, activity,
-                    onOpenCategory = onOpenCategory,
-                    onMove = { offset ->
-                        val index = rootVisible.indexOfFirst { it.id == category.id }
-                        val target = (index + offset).coerceIn(0, rootVisible.lastIndex)
-                        if (index >= 0 && target != index) {
-                            val list = rootVisible.toMutableList()
-                            list.add(target, list.removeAt(index))
-                            val replacements = categories.toMutableList()
-                            list.forEachIndexed { order, item ->
-                                val original = replacements.indexOfFirst { it.id == item.id }
-                                if (original >= 0) replacements[original] = item.copy(order = order, page = 0)
-                            }
-                            onCategories(replacements)
-                        }
-                    },
-                    onResize = { size ->
-                        onCategories(categories.map {
-                            if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3), page = 0)
-                            else it.copy(page = 0)
-                        })
-                    },
-                    onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) }
-                )
+            val gridColumns = columns.coerceIn(1, 5)
+            val categoryRows = buildList<List<Category>> {
+                val row = mutableListOf<Category>()
+                var occupied = 0
+                rootVisible.forEach { category ->
+                    val span = category.size.coerceIn(1, gridColumns)
+                    if (occupied + span > gridColumns) {
+                        add(row.toList())
+                        row.clear()
+                        occupied = 0
+                    }
+                    row.add(category)
+                    occupied += span
+                    if (occupied == gridColumns) {
+                        add(row.toList())
+                        row.clear()
+                        occupied = 0
+                    }
+                }
+                if (row.isNotEmpty()) add(row.toList())
+            }
+            categoryRows.forEach { categoryRow ->
+                val occupied = categoryRow.sumOf { it.size.coerceIn(1, gridColumns) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    categoryRow.forEach { category ->
+                        val categoryApps = apps.filter { it.packageName in category.appPackages }
+                        val children = categories.filter { it.parentId == category.id && !it.hidden }
+                            .sortedBy { it.order }
+                        val span = category.size.coerceIn(1, gridColumns)
+                        CategoryCard(
+                            category, categoryApps, children,
+                            editMode, accent, activity,
+                            onOpenCategory = onOpenCategory,
+                            onMove = { offset ->
+                                val index = rootVisible.indexOfFirst { it.id == category.id }
+                                val target = (index + offset).coerceIn(0, rootVisible.lastIndex)
+                                if (index >= 0 && target != index) {
+                                    val list = rootVisible.toMutableList()
+                                    list.add(target, list.removeAt(index))
+                                    val replacements = categories.toMutableList()
+                                    list.forEachIndexed { order, item ->
+                                        val original = replacements.indexOfFirst { it.id == item.id }
+                                        if (original >= 0) replacements[original] = item.copy(order = order, page = 0)
+                                    }
+                                    onCategories(replacements)
+                                }
+                            },
+                            onResize = { size ->
+                                onCategories(categories.map {
+                                    if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3), page = 0)
+                                    else it.copy(page = 0)
+                                })
+                            },
+                            onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) },
+                            modifier = Modifier.weight(span.toFloat())
+                        )
+                    }
+                    if (occupied < gridColumns) Spacer(Modifier.weight((gridColumns - occupied).toFloat()))
+                }
             }
         }
     }
@@ -971,6 +1007,54 @@ private fun WorkspaceModuleCard(
         "weather" -> Column(cardModifier) {
             Text("ПОГОДА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
             WeatherModule(activity, compact = true)
+        }
+        "torch" -> {
+            val cameraManager = remember { activity.getSystemService(android.hardware.camera2.CameraManager::class.java) }
+            val torchCameraId = remember(cameraManager) {
+                cameraManager.cameraIdList.firstOrNull { id ->
+                    runCatching {
+                        val characteristics = cameraManager.getCameraCharacteristics(id)
+                        characteristics.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                            characteristics.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+                            android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+                    }.getOrDefault(false)
+                } ?: cameraManager.cameraIdList.firstOrNull()
+            }
+            var torchEnabled by remember { mutableStateOf(false) }
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("ФОНАРИК", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        null,
+                        tint = if (torchEnabled) YoGold else YoMuted,
+                        modifier = Modifier.size(27.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (torchEnabled) "ВКЛЮЧЁН" else "ВЫКЛЮЧЕН", color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (torchCameraId == null) "Нет вспышки" else "БЫСТРОЕ УПРАВЛЕНИЕ", color = YoMuted, fontSize = 7.sp)
+                    }
+                    Switch(
+                        checked = torchEnabled,
+                        enabled = torchCameraId != null,
+                        onCheckedChange = { enabled ->
+                            val id = torchCameraId ?: return@Switch
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                    activity, android.Manifest.permission.CAMERA
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 302)
+                            } else {
+                                runCatching { cameraManager.setTorchMode(id, enabled) }
+                                    .onSuccess { torchEnabled = enabled }
+                                    .onFailure {
+                                        Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        }
+                    )
+                }
+            }
         }
         "battery" -> {
             val filter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
@@ -1482,15 +1566,16 @@ private fun CategoryCard(
     onOpenCategory: (String) -> Unit,
     onMove: (Int) -> Unit,
     onResize: (Int) -> Unit,
-    onPageMove: (Int) -> Unit
+    onPageMove: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var dragOffset by remember(category.id) { mutableStateOf(Offset.Zero) }
     var dragDelta by remember(category.id) { mutableStateOf(Offset.Zero) }
     val categoryColor = Color(category.color)
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.fillMaxWidth()
-            .height(if (category.size > 1) 158.dp else 132.dp)
+        modifier.fillMaxWidth()
+            .height(when (category.size.coerceIn(1, 3)) { 1 -> 132.dp; 2 -> 158.dp; else -> 190.dp })
             .graphicsLayer {
                 translationX = dragOffset.x
                 translationY = dragOffset.y
@@ -2528,9 +2613,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var testingConnection by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
     var releaseContext by remember { mutableStateOf("Сведения об истории версий YO! OS пока загружаются.") }
-    var ttsReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         releaseContext = runCatching {
             val releases = withContext(Dispatchers.IO) { UpdateRepository.fetchReleases() }
@@ -2540,15 +2623,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 UpdateRepository.currentVersionCode(activity)
             )
         }.getOrElse { "Не удалось получить историю версий YO! OS: ${it.message ?: "ошибка сети"}. Не выдумывай сведения об обновлениях." }
-    }
-    val tts = remember(activity) {
-        TextToSpeech(activity) { status -> ttsReady = status == TextToSpeech.SUCCESS }
-    }
-    DisposableEffect(tts) {
-        onDispose { runCatching { tts.stop(); tts.shutdown() } }
-    }
-    LaunchedEffect(ttsReady) {
-        if (ttsReady) runCatching { tts.language = Locale("ru", "RU") }
     }
     var chats by remember { mutableStateOf(YoAiChatRepository.load(activity)) }
     var activeChatId by remember { mutableStateOf(YoAiChatRepository.activeId(activity)) }
@@ -2562,7 +2636,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             chats.firstOrNull { it.id == activeChatId }?.messages
                 ?: chats.firstOrNull()?.messages
                 ?: YoAiRepository.loadMessages(activity).ifEmpty {
-                    listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение."))
+                    listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Напиши сообщение, и я отвечу."))
                 }
         )
     }
@@ -2585,16 +2659,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         }
     }
     val scope = rememberCoroutineScope()
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) draft = listOf(draft.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
-        }
-    }
-    fun speak(text: String) {
-        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yo-ai-answer")
-        else Toast.makeText(activity, "Синтез речи ещё запускается", Toast.LENGTH_SHORT).show()
-    }
     fun persist(next: List<YoAiMessage>) {
         messages = next
         val existing = chats.firstOrNull { it.id == activeChatId }
@@ -2695,7 +2759,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
             persist(messages + YoAiMessage("assistant", answer))
             busy = false
-            if (autoVoice) speak(answer)
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -2746,14 +2809,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                                 Spacer(Modifier.width(4.dp))
                                 Text("Копировать", color = accent, fontSize = 10.sp)
                             }
-                            if (message.role == "assistant") {
-                                Spacer(Modifier.width(10.dp))
-                                TextButton(onClick = { speak(message.content) }, contentPadding = PaddingValues(0.dp)) {
-                                    Icon(Icons.Default.VolumeUp, null, tint = accent, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Озвучить", color = accent, fontSize = 10.sp)
-                                }
-                            }
                         }
                     }
                 }
@@ -2767,24 +2822,21 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори — YO! AI слушает")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                }
-                runCatching { speechLauncher.launch(intent) }
-                    .onFailure { Toast.makeText(activity, "На устройстве не найден сервис распознавания речи", Toast.LENGTH_LONG).show() }
-            }, enabled = !busy) {
-                Icon(Icons.Default.Mic, "Голосовой ввод", tint = accent)
-            }
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Напиши или надиктуй…") }, maxLines = 4)
-            IconButton(onClick = ::send, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).background(accent, CircleShape)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Напиши сообщение…") },
+                maxLines = 4
+            )
+            IconButton(
+                onClick = ::send,
+                enabled = draft.isNotBlank() && !busy,
+                modifier = Modifier.size(50.dp).background(accent, CircleShape)
+            ) {
                 Icon(Icons.Default.Send, "Отправить", tint = YoInk)
             }
         }
-        Text(if (autoVoice) "Голосовой ввод доступен · ответы озвучиваются автоматически" else "Голосовой ввод доступен · нажми «Озвучить» для ответа", color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
     }
     if (showChats) AlertDialog(
         onDismissRequest = { showChats = false },
@@ -2878,7 +2930,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(YoInk)) {
             val wideLayout = maxWidth >= 720.dp
-            val tabs = listOf("Подключение", "Поведение", "Память", "Голос", "Платформы")
+            val tabs = listOf("Подключение", "Поведение", "Память", "Платформы")
             val settingsContent: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (settingsTab) {
@@ -2943,15 +2995,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                             Text("Долговременная память", color = accent, fontWeight = FontWeight.SemiBold)
                             Text("Добавляй устойчивые факты и предпочтения для новых диалогов. Не сохраняй здесь пароли и секретные ключи.", color = YoMuted, fontSize = 12.sp)
                             OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Память YO! AI") }, minLines = 7, maxLines = 14)
-                        }
-                        "Голос" -> {
-                            Text("Голос и речь", color = accent, fontWeight = FontWeight.SemiBold)
-                            Text("Голосовой ввод зависит от сервиса распознавания речи на устройстве. Озвучивание использует системный синтез речи Android.", color = YoMuted, fontSize = 12.sp)
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YoInk).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text("Автоматически озвучивать ответы", color = YoWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium); Text("Произносить ответ после получения.", color = YoMuted, fontSize = 11.sp) }
-                                Switch(checked = autoVoice, onCheckedChange = { autoVoice = it; prefs.edit().putBoolean("voice_auto", it).apply() })
-                            }
-                            Text("Для ручного чтения используй кнопку «Озвучить» под сообщением.", color = YoMuted, fontSize = 11.sp)
                         }
                         else -> {
                             Text("YO! AI на разных устройствах", color = accent, fontWeight = FontWeight.SemiBold)
