@@ -45,11 +45,7 @@ class YoVoiceWakeService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-            stopSelf()
-            return
-        }
+        // Floating status overlay is optional; the foreground notification keeps the service observable.
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
                 NOTIFICATION_ID,
@@ -90,8 +86,17 @@ class YoVoiceWakeService : Service() {
                 speak(it)
             }
         }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.RECORD_AUDIO
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            stopSelf()
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            updateOverlay("YO! • распознавание недоступно")
+            updateOverlay("YO! • распознавание речи недоступно")
+            updateNotification("Распознавание речи недоступно на этом устройстве")
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             stopSelf()
             return
         }
@@ -123,7 +128,23 @@ class YoVoiceWakeService : Service() {
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) {
-            scheduleListen(if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) 5000 else 700)
+            val message = when (error) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон"
+                SpeechRecognizer.ERROR_AUDIO -> "Ошибка аудиозаписи"
+                SpeechRecognizer.ERROR_CLIENT -> "Ошибка службы распознавания"
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Нет сети для распознавания"
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Не расслышал — слушаю снова"
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Распознавание занято"
+                else -> "Ошибка распознавания: $error"
+            }
+            updateOverlay("YO! • $message")
+            updateNotification(message)
+            scheduleListen(when (error) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> 5000
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> 1800
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 3000
+                else -> 900
+            })
         }
         override fun onResults(results: android.os.Bundle?) {
             val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -346,6 +367,15 @@ class YoVoiceWakeService : Service() {
         handler.post { overlay?.text = text }
     }
 
+    private fun updateNotification(status: String) {
+        handler.post {
+            runCatching {
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification(status))
+            }
+        }
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "YO! VOICE", NotificationManager.IMPORTANCE_LOW)
@@ -353,7 +383,7 @@ class YoVoiceWakeService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(status: String = "Скажи «Йоу», чтобы вызвать помощника"): Notification {
         val stopIntent = Intent(this, YoVoiceWakeService::class.java).setAction(ACTION_STOP)
         val stop = PendingIntent.getService(
             this, 1, stopIntent,
@@ -362,7 +392,7 @@ class YoVoiceWakeService : Service() {
         return (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("YO! VOICE активен")
-            .setContentText("Скажи «Йоу», чтобы вызвать помощника")
+            .setContentText(status)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
