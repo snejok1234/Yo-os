@@ -21,12 +21,13 @@ object WorkspaceManager {
     private const val PREFS = "yo_workspace"
     private const val CONFIG = "config_json"
 
-    val defaultModules = linkedSetOf("music", "calendar", "weather", "battery")
+    val defaultModules = linkedSetOf("music", "calendar", "weather", "battery", "torch")
     val moduleLabels = linkedMapOf(
         "music" to "Музыка",
         "calendar" to "Календарь",
         "weather" to "Погода",
-        "battery" to "Батарея"
+        "battery" to "Батарея",
+        "torch" to "Фонарик"
     )
     val defaultGestures = linkedMapOf(
         "swipe_up" to "apps",
@@ -60,7 +61,7 @@ object WorkspaceManager {
             val json = JSONObject(raw)
             val modulesJson = json.optJSONArray("enabledModules") ?: JSONArray()
             val modules = (0 until modulesJson.length()).map { modulesJson.optString(it) }
-                .filter { it in moduleLabels.keys }.toSet()
+                .filter { it in moduleLabels.keys }.toSet() + "torch"
             val orderJson = json.optJSONArray("moduleOrder") ?: JSONArray()
             val savedOrder = (0 until orderJson.length()).map { orderJson.optString(it) }
                 .filter { it in moduleLabels.keys }.distinct()

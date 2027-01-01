@@ -798,7 +798,11 @@ private fun HomeCategories(
                 ) {
                     AndroidView(
                         factory = { widgetView },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 240.dp)
+                        update = { view ->
+                            val provider = AppWidgetManager.getInstance(activity).getAppWidgetInfo(id)
+                            if (provider != null) view.setAppWidget(id, provider)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp)
                     )
                     if (editMode) {
                         TextButton(
@@ -834,36 +838,45 @@ private fun HomeCategories(
                 editMode = editMode,
                 onConfig = onWorkspace
             )
-            rootVisible.forEach { category ->
-                val categoryApps = apps.filter { it.packageName in category.appPackages }
-                val children = categories.filter { it.parentId == category.id && !it.hidden }
-                    .sortedBy { it.order }
-                CategoryCard(
-                    category, categoryApps, children,
-                    editMode, accent, activity,
-                    onOpenCategory = onOpenCategory,
-                    onMove = { offset ->
-                        val index = rootVisible.indexOfFirst { it.id == category.id }
-                        val target = (index + offset).coerceIn(0, rootVisible.lastIndex)
-                        if (index >= 0 && target != index) {
-                            val list = rootVisible.toMutableList()
-                            list.add(target, list.removeAt(index))
-                            val replacements = categories.toMutableList()
-                            list.forEachIndexed { order, item ->
-                                val original = replacements.indexOfFirst { it.id == item.id }
-                                if (original >= 0) replacements[original] = item.copy(order = order, page = 0)
-                            }
-                            onCategories(replacements)
-                        }
-                    },
-                    onResize = { size ->
-                        onCategories(categories.map {
-                            if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3), page = 0)
-                            else it.copy(page = 0)
-                        })
-                    },
-                    onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) }
-                )
+            rootVisible.chunked(2).forEach { categoryRow ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    categoryRow.forEach { category ->
+                        val categoryApps = apps.filter { it.packageName in category.appPackages }
+                        val children = categories.filter { it.parentId == category.id && !it.hidden }
+                            .sortedBy { it.order }
+                        CategoryCard(
+                            category, categoryApps, children,
+                            editMode, accent, activity,
+                            onOpenCategory = onOpenCategory,
+                            onMove = { offset ->
+                                val index = rootVisible.indexOfFirst { it.id == category.id }
+                                val target = (index + offset).coerceIn(0, rootVisible.lastIndex)
+                                if (index >= 0 && target != index) {
+                                    val list = rootVisible.toMutableList()
+                                    list.add(target, list.removeAt(index))
+                                    val replacements = categories.toMutableList()
+                                    list.forEachIndexed { order, item ->
+                                        val original = replacements.indexOfFirst { it.id == item.id }
+                                        if (original >= 0) replacements[original] = item.copy(order = order, page = 0)
+                                    }
+                                    onCategories(replacements)
+                                }
+                            },
+                            onResize = { size ->
+                                onCategories(categories.map {
+                                    if (it.id == category.id) it.copy(size = (it.size + size).coerceIn(1, 3), page = 0)
+                                    else it.copy(page = 0)
+                                })
+                            },
+                            onPageMove = { _ -> onCategories(categories.map { it.copy(page = 0) }) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (categoryRow.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -971,6 +984,48 @@ private fun WorkspaceModuleCard(
         "weather" -> Column(cardModifier) {
             Text("ПОГОДА", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
             WeatherModule(activity, compact = true)
+        }
+        "torch" -> {
+            val cameraManager = remember { activity.getSystemService(android.hardware.camera2.CameraManager::class.java) }
+            val torchCameraId = remember(cameraManager) {
+                cameraManager.cameraIdList.firstOrNull { id ->
+                    runCatching {
+                        val characteristics = cameraManager.getCameraCharacteristics(id)
+                        characteristics.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                            characteristics.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+                            android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+                    }.getOrDefault(false)
+                } ?: cameraManager.cameraIdList.firstOrNull()
+            }
+            var torchEnabled by remember { mutableStateOf(false) }
+            Column(cardModifier, verticalArrangement = Arrangement.Center) {
+                Text("ФОНАРИК", color = YoGold, fontSize = 8.sp, letterSpacing = 1.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        null,
+                        tint = if (torchEnabled) YoGold else YoMuted,
+                        modifier = Modifier.size(27.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (torchEnabled) "ВКЛЮЧЁН" else "ВЫКЛЮЧЕН", color = YoWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (torchCameraId == null) "Нет вспышки" else "БЫСТРОЕ УПРАВЛЕНИЕ", color = YoMuted, fontSize = 7.sp)
+                    }
+                    Switch(
+                        checked = torchEnabled,
+                        enabled = torchCameraId != null,
+                        onCheckedChange = { enabled ->
+                            val id = torchCameraId ?: return@Switch
+                            runCatching { cameraManager.setTorchMode(id, enabled) }
+                                .onSuccess { torchEnabled = enabled }
+                                .onFailure {
+                                    Toast.makeText(activity, "Не удалось переключить фонарик", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    )
+                }
+            }
         }
         "battery" -> {
             val filter = remember { android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
@@ -1482,14 +1537,15 @@ private fun CategoryCard(
     onOpenCategory: (String) -> Unit,
     onMove: (Int) -> Unit,
     onResize: (Int) -> Unit,
-    onPageMove: (Int) -> Unit
+    onPageMove: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var dragOffset by remember(category.id) { mutableStateOf(Offset.Zero) }
     var dragDelta by remember(category.id) { mutableStateOf(Offset.Zero) }
     val categoryColor = Color(category.color)
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .height(if (category.size > 1) 158.dp else 132.dp)
             .graphicsLayer {
                 translationX = dragOffset.x
