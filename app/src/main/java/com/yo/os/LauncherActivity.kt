@@ -1289,9 +1289,7 @@ private fun ControlCenterScreen(
                         } else if (androidx.core.content.ContextCompat.checkSelfPermission(
                                 activity, android.Manifest.permission.RECORD_AUDIO
                             ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                            activity.requestPermissions(
-                                arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA), 303
-                            )
+                            activity.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 303)
                             Toast.makeText(activity, "Разреши микрофон и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
                         } else if (!android.provider.Settings.canDrawOverlays(activity)) {
                             activity.startActivity(Intent(
@@ -1317,7 +1315,7 @@ private fun ControlCenterScreen(
                     }
                 )
             }
-            Text("Микрофон работает в фоне, пока функция включена. Локальное распознавание используется, если доступно; иначе Android может обрабатывать речь через сеть. Появятся системный индикатор и постоянное уведомление.",
+            Text("Микрофон работает в фоне, пока функция включена. Android покажет системный индикатор и постоянное уведомление.",
                 color = YoMuted, fontSize = 8.sp)
         }
         Spacer(Modifier.height(12.dp))
