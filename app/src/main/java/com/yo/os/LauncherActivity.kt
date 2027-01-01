@@ -12,8 +12,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1284,72 +1282,6 @@ private fun ControlCenterScreen(
                 Text("ЦЕНТР УПРАВЛЕНИЯ", color = YoGold, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
             Icon(Icons.Default.Tune, null, tint = YoGold, modifier = Modifier.size(23.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        var voiceEnabled by remember {
-            mutableStateOf(activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE).getBoolean("enabled", false))
-        }
-        var voiceSetupMessage by remember { mutableStateOf("Для запуска нужен доступ к микрофону. Поверх других приложений разрешение больше не требуется.") }
-        fun startVoiceIfPermitted() {
-            val prefs = activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE)
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                    activity, android.Manifest.permission.RECORD_AUDIO
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                voiceSetupMessage = "Разреши доступ к микрофону в системном окне."
-                return
-            }
-            runCatching {
-                prefs.edit().putBoolean("enabled", true).apply()
-                androidx.core.content.ContextCompat.startForegroundService(
-                    activity, Intent(activity, YoVoiceWakeService::class.java)
-                )
-                voiceEnabled = true
-                voiceSetupMessage = "Сервис запускается. Проверь постоянное уведомление YO! VOICE."
-            }.onFailure { error ->
-                prefs.edit().putBoolean("enabled", false).apply()
-                voiceEnabled = false
-                voiceSetupMessage = "Не удалось запустить: ${error.message ?: "ошибка Android"}"
-            }
-        }
-        val microphonePermission = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { granted ->
-            if (granted) startVoiceIfPermitted()
-            else voiceSetupMessage = "Без разрешения микрофона YO! VOICE не сможет услышать команду."
-        }
-        Column(
-            Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
-                .border(1.dp, if (voiceEnabled) YoGold.copy(alpha = 0.55f) else YoBorder, RoundedCornerShape(13.dp))
-                .padding(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("YO! VOICE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                    Text(if (voiceEnabled) "Сервис включён — скажи «Йоу»" else "Голосовой запуск и команды",
-                        color = YoMuted, fontSize = 9.sp)
-                }
-                if (voiceEnabled) {
-                    OutlinedButton(onClick = {
-                        activity.stopService(Intent(activity, YoVoiceWakeService::class.java))
-                        activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                        voiceEnabled = false
-                        voiceSetupMessage = "YO! VOICE остановлен."
-                    }) { Text("СТОП") }
-                } else {
-                    Button(onClick = {
-                        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                                activity, android.Manifest.permission.RECORD_AUDIO
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                            startVoiceIfPermitted()
-                        } else {
-                            microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                        }
-                    }) { Text("ЗАПУСТИТЬ") }
-                }
-            }
-            Text(voiceSetupMessage, color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("После запуска Android покажет постоянное уведомление и индикатор микрофона. Разрешение на показ поверх окон не нужно. Если сервис не запускается, проверь ограничения фоновой работы и энергосбережение Android.",
-                color = YoMuted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -2681,9 +2613,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     var testingConnection by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var autoVoice by remember { mutableStateOf(prefs.getBoolean("voice_auto", false)) }
     var releaseContext by remember { mutableStateOf("Сведения об истории версий YO! OS пока загружаются.") }
-    var ttsReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         releaseContext = runCatching {
             val releases = withContext(Dispatchers.IO) { UpdateRepository.fetchReleases() }
@@ -2693,15 +2623,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                 UpdateRepository.currentVersionCode(activity)
             )
         }.getOrElse { "Не удалось получить историю версий YO! OS: ${it.message ?: "ошибка сети"}. Не выдумывай сведения об обновлениях." }
-    }
-    val tts = remember(activity) {
-        TextToSpeech(activity) { status -> ttsReady = status == TextToSpeech.SUCCESS }
-    }
-    DisposableEffect(tts) {
-        onDispose { runCatching { tts.stop(); tts.shutdown() } }
-    }
-    LaunchedEffect(ttsReady) {
-        if (ttsReady) runCatching { tts.language = Locale("ru", "RU") }
     }
     var chats by remember { mutableStateOf(YoAiChatRepository.load(activity)) }
     var activeChatId by remember { mutableStateOf(YoAiChatRepository.activeId(activity)) }
@@ -2715,7 +2636,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             chats.firstOrNull { it.id == activeChatId }?.messages
                 ?: chats.firstOrNull()?.messages
                 ?: YoAiRepository.loadMessages(activity).ifEmpty {
-                    listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Теперь можно общаться текстом и голосом. Нажми на микрофон, чтобы надиктовать сообщение."))
+                    listOf(YoAiMessage("assistant", "Привет. Я YO! AI. Напиши сообщение, и я отвечу."))
                 }
         )
     }
@@ -2738,16 +2659,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
         }
     }
     val scope = rememberCoroutineScope()
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) draft = listOf(draft.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
-        }
-    }
-    fun speak(text: String) {
-        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yo-ai-answer")
-        else Toast.makeText(activity, "Синтез речи ещё запускается", Toast.LENGTH_SHORT).show()
-    }
     fun persist(next: List<YoAiMessage>) {
         messages = next
         val existing = chats.firstOrNull { it.id == activeChatId }
@@ -2848,7 +2759,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
             persist(messages + YoAiMessage("assistant", answer))
             busy = false
-            if (autoVoice) speak(answer)
         }
     }
     Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -2899,14 +2809,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                                 Spacer(Modifier.width(4.dp))
                                 Text("Копировать", color = accent, fontSize = 10.sp)
                             }
-                            if (message.role == "assistant") {
-                                Spacer(Modifier.width(10.dp))
-                                TextButton(onClick = { speak(message.content) }, contentPadding = PaddingValues(0.dp)) {
-                                    Icon(Icons.Default.VolumeUp, null, tint = accent, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Озвучить", color = accent, fontSize = 10.sp)
-                                }
-                            }
                         }
                     }
                 }
@@ -2920,24 +2822,21 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори — YO! AI слушает")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                }
-                runCatching { speechLauncher.launch(intent) }
-                    .onFailure { Toast.makeText(activity, "На устройстве не найден сервис распознавания речи", Toast.LENGTH_LONG).show() }
-            }, enabled = !busy) {
-                Icon(Icons.Default.Mic, "Голосовой ввод", tint = accent)
-            }
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Напиши или надиктуй…") }, maxLines = 4)
-            IconButton(onClick = ::send, enabled = draft.isNotBlank() && !busy, modifier = Modifier.size(50.dp).background(accent, CircleShape)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Напиши сообщение…") },
+                maxLines = 4
+            )
+            IconButton(
+                onClick = ::send,
+                enabled = draft.isNotBlank() && !busy,
+                modifier = Modifier.size(50.dp).background(accent, CircleShape)
+            ) {
                 Icon(Icons.Default.Send, "Отправить", tint = YoInk)
             }
         }
-        Text(if (autoVoice) "Голосовой ввод доступен · ответы озвучиваются автоматически" else "Голосовой ввод доступен · нажми «Озвучить» для ответа", color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(start = 8.dp, top = 3.dp))
     }
     if (showChats) AlertDialog(
         onDismissRequest = { showChats = false },
@@ -3031,7 +2930,7 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(YoInk)) {
             val wideLayout = maxWidth >= 720.dp
-            val tabs = listOf("Подключение", "Поведение", "Память", "Голос", "Платформы")
+            val tabs = listOf("Подключение", "Поведение", "Память", "Платформы")
             val settingsContent: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (settingsTab) {
@@ -3096,15 +2995,6 @@ private fun YoAiScreen(activity: LauncherActivity, apps: List<Launchable>, accen
                             Text("Долговременная память", color = accent, fontWeight = FontWeight.SemiBold)
                             Text("Добавляй устойчивые факты и предпочтения для новых диалогов. Не сохраняй здесь пароли и секретные ключи.", color = YoMuted, fontSize = 12.sp)
                             OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Память YO! AI") }, minLines = 7, maxLines = 14)
-                        }
-                        "Голос" -> {
-                            Text("Голос и речь", color = accent, fontWeight = FontWeight.SemiBold)
-                            Text("Голосовой ввод зависит от сервиса распознавания речи на устройстве. Озвучивание использует системный синтез речи Android.", color = YoMuted, fontSize = 12.sp)
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YoInk).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text("Автоматически озвучивать ответы", color = YoWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium); Text("Произносить ответ после получения.", color = YoMuted, fontSize = 11.sp) }
-                                Switch(checked = autoVoice, onCheckedChange = { autoVoice = it; prefs.edit().putBoolean("voice_auto", it).apply() })
-                            }
-                            Text("Для ручного чтения используй кнопку «Озвучить» под сообщением.", color = YoMuted, fontSize = 11.sp)
                         }
                         else -> {
                             Text("YO! AI на разных устройствах", color = accent, fontWeight = FontWeight.SemiBold)
