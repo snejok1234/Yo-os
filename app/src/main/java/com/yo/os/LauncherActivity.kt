@@ -800,7 +800,9 @@ private fun HomeCategories(
                         factory = { widgetView },
                         update = { view ->
                             val provider = AppWidgetManager.getInstance(activity).getAppWidgetInfo(id)
-                            if (provider != null) view.setAppWidget(id, provider)
+                            if (provider != null) {
+                                (view as? android.appwidget.AppWidgetHostView)?.setAppWidget(id, provider)
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp)
                     )

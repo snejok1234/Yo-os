@@ -149,9 +149,7 @@ class YoVoiceWakeService : Service() {
         val appQuery = command.replaceFirst(Regex("^(открой|открыть|запусти|запустить|включи|включить)\\s+"), "").trim()
         when {
             command.contains("фонарик") || command.contains("вспышк") -> {
-                toggleTorch(
-                command.contains("выключ") || command.contains("отключ") || command.contains("погаси")
-            )
+                toggleTorch(command.contains("выключ") || command.contains("отключ"))
             }
             command.startsWith("открой") || command.startsWith("открыть") ||
                 command.startsWith("запусти") || command.startsWith("запустить") -> {
@@ -187,7 +185,7 @@ class YoVoiceWakeService : Service() {
                     info.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
                     android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
             } ?: error("Вспышка недоступна")
-            torchEnabled = !forceOff
+            torchEnabled = if (forceOff) false else !torchEnabled
             manager.setTorchMode(cameraId, torchEnabled)
             speak(if (torchEnabled) "Фонарик включён" else "Фонарик выключен")
         }.onFailure { speak("Не удалось управлять фонариком") }
