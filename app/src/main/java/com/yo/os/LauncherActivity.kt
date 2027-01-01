@@ -1289,6 +1289,34 @@ private fun ControlCenterScreen(
         var voiceEnabled by remember {
             mutableStateOf(activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE).getBoolean("enabled", false))
         }
+        var voiceSetupMessage by remember { mutableStateOf("Для запуска нужен доступ к микрофону. Поверх других приложений разрешение больше не требуется.") }
+        fun startVoiceIfPermitted() {
+            val prefs = activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE)
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    activity, android.Manifest.permission.RECORD_AUDIO
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                voiceSetupMessage = "Разреши доступ к микрофону в системном окне."
+                return
+            }
+            runCatching {
+                prefs.edit().putBoolean("enabled", true).apply()
+                androidx.core.content.ContextCompat.startForegroundService(
+                    activity, Intent(activity, YoVoiceWakeService::class.java)
+                )
+                voiceEnabled = true
+                voiceSetupMessage = "Сервис запускается. Проверь постоянное уведомление YO! VOICE."
+            }.onFailure { error ->
+                prefs.edit().putBoolean("enabled", false).apply()
+                voiceEnabled = false
+                voiceSetupMessage = "Не удалось запустить: ${error.message ?: "ошибка Android"}"
+            }
+        }
+        val microphonePermission = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) startVoiceIfPermitted()
+            else voiceSetupMessage = "Без разрешения микрофона YO! VOICE не сможет услышать команду."
+        }
         Column(
             Modifier.fillMaxWidth().background(Color(0xE8151821), RoundedCornerShape(13.dp))
                 .border(1.dp, if (voiceEnabled) YoGold.copy(alpha = 0.55f) else YoBorder, RoundedCornerShape(13.dp))
@@ -1297,50 +1325,31 @@ private fun ControlCenterScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("YO! VOICE", color = YoGold, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                    Text(if (voiceEnabled) "Фоновая активация включена" else "Скажи «Йоу» из любого приложения",
+                    Text(if (voiceEnabled) "Сервис включён — скажи «Йоу»" else "Голосовой запуск и команды",
                         color = YoMuted, fontSize = 9.sp)
                 }
-                Switch(
-                    checked = voiceEnabled,
-                    onCheckedChange = { enabled ->
-                        val prefs = activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE)
-                        if (!enabled) {
-                            activity.stopService(Intent(activity, YoVoiceWakeService::class.java))
-                            prefs.edit().putBoolean("enabled", false).apply()
-                            voiceEnabled = false
-                        } else if (androidx.core.content.ContextCompat.checkSelfPermission(
+                if (voiceEnabled) {
+                    OutlinedButton(onClick = {
+                        activity.stopService(Intent(activity, YoVoiceWakeService::class.java))
+                        activity.getSharedPreferences("yo_voice", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                        voiceEnabled = false
+                        voiceSetupMessage = "YO! VOICE остановлен."
+                    }) { Text("СТОП") }
+                } else {
+                    Button(onClick = {
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(
                                 activity, android.Manifest.permission.RECORD_AUDIO
-                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                            activity.requestPermissions(
-                                arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA), 303
-                            )
-                            Toast.makeText(activity, "Разреши микрофон и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
-                        } else if (!android.provider.Settings.canDrawOverlays(activity)) {
-                            activity.startActivity(Intent(
-                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${activity.packageName}")
-                            ))
-                            Toast.makeText(activity, "Разреши отображение поверх других приложений и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
+                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            startVoiceIfPermitted()
                         } else {
-                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                                androidx.core.content.ContextCompat.checkSelfPermission(
-                                    activity, android.Manifest.permission.POST_NOTIFICATIONS
-                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 304)
-                                Toast.makeText(activity, "Разреши уведомление и включи YO! VOICE повторно", Toast.LENGTH_LONG).show()
-                            } else {
-                                prefs.edit().putBoolean("enabled", true).apply()
-                                androidx.core.content.ContextCompat.startForegroundService(
-                                    activity, Intent(activity, YoVoiceWakeService::class.java)
-                                )
-                                voiceEnabled = true
-                            }
+                            microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
                         }
-                    }
-                )
+                    }) { Text("ЗАПУСТИТЬ") }
+                }
             }
-            Text("Микрофон работает в фоне, пока функция включена. Локальное распознавание используется, если доступно; иначе Android может обрабатывать речь через сеть. Появятся системный индикатор и постоянное уведомление.",
-                color = YoMuted, fontSize = 8.sp)
+            Text(voiceSetupMessage, color = YoMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("После запуска Android покажет постоянное уведомление и индикатор микрофона. Разрешение на показ поверх окон не нужно. Если сервис не запускается, проверь ограничения фоновой работы и энергосбережение Android.",
+                color = YoMuted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
         }
         Spacer(Modifier.height(12.dp))
         Row(
